@@ -2,16 +2,50 @@
 import json
 import os
 import time
+from datetime import datetime, timedelta
 
 import requests
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATS_PATH = os.path.join(ROOT, "data", "trade-stats.json")
+PRICES_PATH = os.path.join(ROOT, "data", "prices.json")
+PRICES_TTL_MIN = 60
 LEAGUE = "Conquerors of Wraeclast"
 UA = "PoE2Pawn/1.0 (personal build advisor)"
 BASE = "https://www.pathofexile.com/api/trade2"
 
 _stats = None
+_prices = None
+_prices_saved = None
+
+
+def load_prices():
+    """Кэш цен с диска: {key: {text, amount, currency}}, живёт час."""
+    global _prices, _prices_saved
+    if _prices is not None:
+        return _prices
+    _prices = {}
+    if os.path.exists(PRICES_PATH):
+        try:
+            with open(PRICES_PATH, encoding="utf-8") as f:
+                data = json.load(f)
+            saved = datetime.fromisoformat(data.get("savedAt"))
+            if datetime.now() - saved < timedelta(minutes=PRICES_TTL_MIN):
+                _prices = data.get("prices") or {}
+                _prices_saved = saved
+        except Exception:  # noqa: BLE001
+            _prices = {}
+    return _prices
+
+
+def save_prices():
+    global _prices_saved
+    if _prices is None:
+        return
+    os.makedirs(os.path.dirname(PRICES_PATH), exist_ok=True)
+    _prices_saved = datetime.now()
+    with open(PRICES_PATH, "w", encoding="utf-8") as f:
+        json.dump({"savedAt": _prices_saved.isoformat(), "prices": _prices}, f, ensure_ascii=False)
 
 
 def stats_map():

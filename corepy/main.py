@@ -215,15 +215,24 @@ def post_ref(req: RefRequest):
 
 @app.post("/api/prices")
 def post_prices(req: PricesRequest):
+    cache = trademod.load_prices()
     out = {}
+    fetched = False
     for row in req.rows:
+        if row.key in cache:
+            out[row.key] = cache[row.key]
+            continue
         q = trademod.build_query({"cat": row.cat, "stats": row.stats})
         if not q:
             continue
         try:
             out[row.key] = trademod.price_for_query(q)
+            cache[row.key] = out[row.key]
+            fetched = True
         except Exception as e:  # noqa: BLE001
             out[row.key] = {"text": "ошибка", "amount": "", "currency": "", "error": str(e)}
+    if fetched:
+        trademod.save_prices()
     return {"ok": True, "prices": out}
 
 
