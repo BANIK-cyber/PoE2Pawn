@@ -39,6 +39,40 @@ async function loadBuild() {
     t: p.title, v: p.severity === "high" ? "важно" : "средне",
     d: p.detail, sev: p.severity
   })).join("") || `<div class="muted">Проблем не видно</div>`;
+
+  renderGear(b, a);
+  updateStatus(a);
+}
+
+const RARITY_RU = { Normal: "обычный", Magic: "магия", Rare: "редкий", Unique: "уникальный" };
+
+function renderGear(build, advice) {
+  const bySlot = {};
+  for (const s of (build.slots || [])) bySlot[s.slot] = s;
+  const rows = (advice.rows || []);
+  if (!rows.length) { el("gear").innerHTML = `<div class="muted">нет данных</div>`; return; }
+  el("gear").innerHTML = rows.map(r => {
+    const s = bySlot[r.slot] || {};
+    const rarity = (s.rarity || "").toLowerCase();
+    const cls = rarity ? `rarity-${rarity}` : "";
+    const empty = !r.name || r.name === "пусто";
+    const issues = (r.issues || []).filter(x => x && x !== "в порядке");
+    return `<div class="gear-row ${empty ? "empty" : ""}">
+      <span class="slot">${esc(r.display || r.slot)}</span>
+      <span><span class="it ${cls}">${esc(r.name || "—")}</span>
+        <span class="base">${esc(r.base || "")}</span>
+        ${issues.length ? `<div class="tags">${issues.map(esc).join(" · ")}</div>` : ""}</span>
+    </div>`;
+  }).join("");
+}
+
+function updateStatus(a) {
+  const left = el("statusLeft"), right = el("statusRight");
+  if (left) left.textContent = el("buildLine").textContent;
+  if (right) {
+    const probs = (a.problems || []).length;
+    right.textContent = `жизнь ${Math.round(a.life)} · ES ${Math.round(a.es)} · проблем ${probs}`;
+  }
 }
 
 async function loadAnalysis() {

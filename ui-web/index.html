@@ -37,8 +37,16 @@
 <main>
   <section id="tab-build" class="tab active">
     <div id="buildStats" class="grid"></div>
-    <h2>ЧТО НЕ ТАК</h2>
-    <div id="problems" class="list"></div>
+    <div class="two uneven">
+      <div>
+        <h2>ЧТО НЕ ТАК</h2>
+        <div id="problems" class="list"></div>
+      </div>
+      <div>
+        <h2>ШМОТ ПО СЛОТАМ</h2>
+        <div id="gear" class="gear"></div>
+      </div>
+    </div>
   </section>
 
   <section id="tab-analysis" class="tab">
@@ -90,6 +98,8 @@
     <div id="refResult" class="list"></div>
   </section>
 </main>
+
+<footer id="statusbar"><span id="statusLeft">—</span><span id="statusRight"></span></footer>
 
 <dialog id="dlgImport">
   <h3>Загрузить билд</h3>

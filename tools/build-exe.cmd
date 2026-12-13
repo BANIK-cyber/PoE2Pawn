@@ -1,11 +1,20 @@
 @echo off
-rem Сборка PoE2Pawn.exe (PyInstaller, onefile)
+rem Сборка PoE2Pawn.exe (PyInstaller, onedir)
 setlocal
 set ROOT=%~dp0..
 set PY=%USERPROFILE%\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe
 if not exist "%PY%" set PY=python
 
 cd /d "%ROOT%"
+
+rem пользовательские данные и профиль окна не должны теряться при пересборке
+if exist "dist\PoE2Pawn\userdata" (
+  if exist "userdata-tmp" rmdir /s /q "userdata-tmp"
+  move "dist\PoE2Pawn\userdata" "userdata-tmp" >nul
+)
+if exist "dist" rmdir /s /q "dist"
+if exist "build" rmdir /s /q "build"
+
 "%PY%" -m PyInstaller --noconfirm --onedir ^
   --name PoE2Pawn ^
   --icon "assets\poe2pawn.ico" ^
@@ -33,6 +42,12 @@ if errorlevel 1 (
   echo СБОРКА НЕ УДАЛАСЬ
   exit /b 1
 )
+
+if exist "userdata-tmp" (
+  if not exist "dist\PoE2Pawn\userdata" move "userdata-tmp" "dist\PoE2Pawn\userdata" >nul
+  if exist "userdata-tmp" rmdir /s /q "userdata-tmp"
+)
+
 echo.
-echo готово: %ROOT%\dist\PoE2Pawn.exe
+echo готово: %ROOT%\dist\PoE2Pawn\PoE2Pawn.exe
 endlocal

@@ -14,3 +14,4 @@ data/custom-build.xml
 tmp/
 ui-window/
 userdata/
+release/
