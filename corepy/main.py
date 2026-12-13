@@ -45,6 +45,32 @@ def _load_cfg():
         return json.load(f)
 
 
+_heavy_cache = {}
+
+
+def _cache_key(name):
+    """Ключ кэша тяжёлых расчётов: файл билда + время изменения."""
+    b = _load_build()
+    if not b:
+        return None
+    try:
+        st = os.stat(b["path"])
+        return (name, b["path"], st.st_mtime, st.st_size)
+    except OSError:
+        return None
+
+
+def _cached(name, compute):
+    key = _cache_key(name)
+    if key and key in _heavy_cache:
+        return _heavy_cache[key]
+    value = compute()
+    if key and value and value.get("ok"):
+        _heavy_cache.clear()
+        _heavy_cache[key] = value
+    return value
+
+
 class ItemRequest(BaseModel):
     text: str
 
@@ -230,29 +256,35 @@ def get_analyze():
 
 @app.get("/api/dev")
 def get_dev():
-    b = _load_build()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    try:
-        base = pobmod.get_base(b["path"])
-        rows = devmod.measure(b, base, b["path"])
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"PoB: {e}"}
-    return {"ok": True, "rows": rows}
+    def compute():
+        b = _load_build()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            base = pobmod.get_base(b["path"])
+            rows = devmod.measure(b, base, b["path"])
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PoB: {e}"}
+        return {"ok": True, "rows": rows}
+
+    return _cached("dev", compute)
 
 
 @app.get("/api/tree")
 def get_tree():
-    b = _load_build()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    try:
-        with open(b["path"], encoding="utf-8-sig") as f:
-            xml = f.read()
-        nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"PoB: {e}"}
-    return {"ok": True, "nodes": nodes}
+    def compute():
+        b = _load_build()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            with open(b["path"], encoding="utf-8-sig") as f:
+                xml = f.read()
+            nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PoB: {e}"}
+        return {"ok": True, "nodes": nodes}
+
+    return _cached("tree", compute)
 
 
 @app.post("/api/ref")

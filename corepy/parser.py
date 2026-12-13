@@ -23,7 +23,8 @@ def empty_stats() -> dict:
         "life": 0.0, "es": 0.0, "armour": 0.0, "evasion": 0.0,
         "fire": 0.0, "cold": 0.0, "light": 0.0, "chaos": 0.0, "allEle": 0.0,
         "spirit": 0.0, "mana": 0.0, "str": 0.0, "dex": 0.0, "int": 0.0,
-        "esPct": 0.0, "armourPct": 0.0, "evasionPct": 0.0,
+        "esPct": 0.0, "armourPct": 0.0, "evasionPct": 0.0, "lifePct": 0.0,
+        "strPct": 0.0, "dexPct": 0.0, "intPct": 0.0, "spiritPct": 0.0,
     }
 
 
@@ -88,6 +89,12 @@ STAT_RULES = [
     ("str", r"%s\s*to\s*Strength" % NUM),
     ("dex", r"%s\s*to\s*Dexterity" % NUM),
     ("int", r"%s\s*to\s*Intelligence" % NUM),
+    ("lifePct", r"%s%%\s*increased\s+(?:maximum\s+)?Life" % NUM),
+    ("esPct", r"%s%%\s*increased\s+(?:maximum\s+)?Energy\s+Shield" % NUM),
+    ("strPct", r"%s%%\s*increased\s+Strength" % NUM),
+    ("dexPct", r"%s%%\s*increased\s+Dexterity" % NUM),
+    ("intPct", r"%s%%\s*increased\s+Intelligence" % NUM),
+    ("spiritPct", r"%s%%\s*increased\s+Spirit" % NUM),
     ("esPct", r"%s%%\s*increased\s+Energy\s+Shield" % NUM),
     ("armourPct", r"%s%%\s*increased\s+Armour" % NUM),
     ("evasionPct", r"%s%%\s*increased\s+Evasion" % NUM),

@@ -196,6 +196,10 @@ def compare_item(build, candidate):
         cur_chaos = float(cur["stats"]["chaos"]) if cur else 0.0
 
         d_life = float(candidate["stats"]["life"]) - cur_life
+        # «#% increased maximum Life» — прибавка считается от текущего пула
+        life_pct = float(candidate["stats"].get("lifePct", 0) or 0)
+        if life_pct:
+            d_life += life * (life_pct / 100.0)
         d_es = (float(candidate["stats"]["es"]) - cur_es) * k_es
         d_fire = float(candidate["stats"]["fire"]) - cur_fire
         d_cold = float(candidate["stats"]["cold"]) - cur_cold
