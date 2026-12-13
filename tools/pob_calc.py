@@ -1,4 +1,6 @@
-import ctypes, os, sys, json, time, tempfile, uuid
+import ctypes, os, sys, json, time, tempfile, uuid, threading, functools
+
+_LOCK = threading.RLock()
 import xml.etree.ElementTree as ET
 
 POB = os.environ.get("PAWN_POB") or os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
@@ -202,6 +204,10 @@ def calc_and_capture(xml_text, want_groups=False):
         for k, v in pairs(res) do w:write(k .. "=" .. tostring(v) .. "\\n") end
         w:close()
     ''', "calc")
+    try:
+        run('collectgarbage("collect")', "gc")
+    except Exception:
+        pass
     data = {}
     with open(outp, "r", encoding="utf-8") as f:
         for line in f:
@@ -436,3 +442,16 @@ if __name__ == "__main__":
             result["new"][slot] = calc_and_capture(swapped)
     result["ms"] = int((time.time() - t0) * 1000)
     print(json.dumps(result, ensure_ascii=False))
+
+
+def _serialized(fn):
+    """Один Lua-движок на процесс: параллельные вызовы должны ждать друг друга."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with _LOCK:
+            return fn(*args, **kwargs)
+    return wrapper
+
+
+calc = _serialized(calc)
+calc_tree = _serialized(calc_tree)

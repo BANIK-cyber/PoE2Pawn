@@ -309,6 +309,30 @@ async function loadTree() {
 }
 
 el("btnPlanPrices").addEventListener("click", () => loadPrices("plan"));
+
+el("btnSteps").addEventListener("click", async () => {
+  el("steps").innerHTML = `<div class="muted">считаю шаги через PoB… до 20 секунд</div>`;
+  const r = await api("/api/steps");
+  if (!r.ok) { el("steps").innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`; return; }
+
+  const steps = (r.steps || []).map(s => `<div class="step">
+    <div class="step-n">${s.n}</div>
+    <div class="step-body">
+      <div class="step-text">${esc(s.text)}</div>
+      <div class="step-eff">+${s.stepPct.toFixed(1)}% урона · итого +${s.totalPct.toFixed(1)}%</div>
+    </div>
+  </div>`).join("");
+
+  const extras = (r.extras || []).map((e, i) => `<div class="row-item ok">
+    <div class="head"><span class="t">${i + 1}. ${esc(e.text)}</span>
+      <span class="val" style="color:var(--green)">+${e.dps}% урона</span></div>
+  </div>`).join("");
+
+  el("steps").innerHTML = `
+    <div class="step-base">сейчас: ${r.base.dps.toLocaleString("ru-RU")} DPS · EHP ${r.base.ehp.toLocaleString("ru-RU")}</div>
+    ${steps || `<div class="muted">пошаговых улучшений поддержек нет</div>`}
+    ${extras ? `<h3 class="mini">ПОТОМ</h3>${extras}` : ""}`;
+});
 el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
 el("btnTree").addEventListener("click", loadTree);
 
@@ -559,6 +583,8 @@ Prismatic Ring
 +50 to maximum Mana`;
   setTimeout(() => el("btnCompare").click(), 600);
 }
+
+if (location.search.includes("demo=steps")) { setTimeout(() => el("btnSteps").click(), 800); }
 
 if (location.search.includes("demo=moves")) {
   setTimeout(() => el("btnMoves").click(), 800);

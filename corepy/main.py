@@ -362,6 +362,75 @@ def _move_text(row):
     return f"взять мод: {label}"
 
 
+@app.get("/api/steps")
+def get_steps():
+    """Пошаговый план: каждый шаг считается после применения предыдущих."""
+    def compute():
+        b, xml, calc = _effective()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            cur_calc = calc or pobmod.get_base(b["path"])
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PoB: {e}"}
+
+        base_dps = float(cur_calc.get("dps", 0)) + float(cur_calc.get("dot", 0))
+        base_ehp = float(cur_calc.get("ehp", 0))
+        cur_xml = xml
+        steps = []
+        used = set()
+
+        prev_total = 0.0
+        for n in range(1, 4):
+            try:
+                rows = devmod.measure_supports(b, cur_calc, cur_xml)
+            except Exception as e:  # noqa: BLE001
+                applog.log_exc("steps/measure", e)
+                break
+            # берём только то, что реально улучшает урон
+            best = next((r for r in rows if r["dps"] > 0.5 and (r["pos"], r["new"]) not in used), None)
+            if not best:
+                break
+            used.add((best["pos"], best["new"]))
+            info = devmod.load_gems().get(best["new"]) or {}
+            cur_xml = devmod._swap_support(cur_xml, int(b.get("mainSocketGroup") or 0),
+                                           best["pos"], best["new"], info)
+            new_calc = pobmod.calc_xml(cur_xml)
+            new_dps = float(new_calc.get("dps", 0)) + float(new_calc.get("dot", 0))
+            new_ehp = float(new_calc.get("ehp", 0))
+            total = (new_dps - base_dps) / base_dps * 100 if base_dps > 0 else 0
+            steps.append({
+                "n": n,
+                "text": f"заменить поддержку {best['old']} → {best['new']}",
+                "stepPct": total - prev_total,
+                "totalPct": total,
+                "ehpPct": (new_ehp - base_ehp) / base_ehp * 100 if base_ehp > 0 else 0,
+                "dps": new_dps,
+            })
+            prev_total = total
+            cur_calc = new_calc
+
+        # далее — то, что не меняет поддержки: гем, моды, закупки
+        extras = []
+        try:
+            rows = devmod.measure(b, cur_calc, b["path"], xml_text=cur_xml)
+            for r in rows:
+                if r["kind"] in ("gem", "mod") and r["dps"] > 0.5:
+                    extras.append({"text": _move_text(r), "dps": round(r["dps"], 1)})
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("steps/extras", e)
+        extras.sort(key=lambda r: -r["dps"])
+
+        return {
+            "ok": True,
+            "base": {"dps": round(base_dps), "ehp": round(base_ehp)},
+            "steps": steps,
+            "extras": extras[:3],
+        }
+
+    return _cached("steps", compute)
+
+
 @app.get("/api/tree")
 def get_tree():
     def compute():
