@@ -15,12 +15,54 @@ CURATED_SUPPORTS = [
     "Elemental Focus", "Unleash", "Chain II", "Pierce III",
 ]
 
-MODS = [
+# пул модов для замера: формулировки сверены с poe2db (tools/fetch_mods.py)
+MOD_POOL = [
     ("30% increased Critical Damage Bonus", "крит-множитель +30%",
-     "#% increased Critical Damage Bonus", 25),
+     "#% increased Critical Damage Bonus", 25, {"critical"}),
     ("40% increased Lightning Damage", "+40% к урону молнии",
-     "#% increased Lightning Damage", 35),
+     "#% increased Lightning Damage", 35, {"lightning"}),
+    ("35% increased Spell Damage", "+35% к урону заклинаний",
+     "#% increased Spell Damage", 30, {"spell"}),
+    ("30% increased Projectile Damage", "+30% к урону снарядов",
+     "#% increased Projectile Damage", 25, {"projectile"}),
+    ("25% increased Cast Speed", "+25% к скорости каста",
+     "#% increased Cast Speed", 15, {"spell", "lightning"}),
+    ("25% increased Elemental Damage", "+25% к стихийному урону",
+     "#% increased Elemental Damage", 20, {"elemental", "lightning", "cold", "fire"}),
+    ("20% increased Area of Effect", "+20% к области",
+     "#% increased Area of Effect", 10, {"area"}),
 ]
+
+# эти два меряем всегда: они чаще всего и решают
+ALWAYS_MODS = 2
+
+# порядок предпочтения, если теги совпали одинаково
+MOD_PRIORITY = [
+    "#% increased Spell Damage",
+    "#% increased Lightning Damage",
+    "#% increased Projectile Damage",
+    "#% increased Cast Speed",
+    "#% increased Critical Damage Bonus",
+    "#% increased Elemental Damage",
+    "#% increased Area of Effect",
+]
+
+
+def _pick_mods(build):
+    """Выбирает моды под теги основного скилла."""
+    gems = load_gems()
+    info = gems.get(build.get("mainSkill") or "") or {}
+    tags = {t.lower() for t in (info.get("tags") or [])}
+    always = MOD_POOL[:ALWAYS_MODS]
+    rest = MOD_POOL[ALWAYS_MODS:]
+    scored = []
+    for mod in rest:
+        overlap = len(mod[4] & tags)
+        rank = MOD_PRIORITY.index(mod[2]) if mod[2] in MOD_PRIORITY else len(MOD_PRIORITY)
+        scored.append((overlap, rank, mod))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked = always + [item[2] for item in scored[:2]]
+    return picked
 
 
 def load_gems():
@@ -120,7 +162,7 @@ def measure(build, base, xml_path, workers: int = 4):
         it = build["slots"].get(slot)
         if not it:
             continue
-        for mod, name, stat, mn in MODS:
+        for mod, name, stat, mn, _tags in _pick_mods(build):
             text = it["pobText"].rstrip() + "\n" + mod
             jobs.append(("mod", {"name": name, "slot": slot, "stat": stat, "min": mn},
                          _with_item(xml, text, slot)))
