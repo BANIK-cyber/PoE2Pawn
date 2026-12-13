@@ -43,6 +43,25 @@ python tools\diff\diff_item.py           # сверка PS-ядра и Python-я
 Сверка требует, чтобы работали оба сервера: `server\Api.ps1` (8787) и
 `python -m uvicorn corepy.main:app --port 8788`.
 
+## Бэкап в GitHub
+
+Репозиторий: `https://github.com/BANIK-cyber/PoE2Pawn` (приватный).
+
+- `tools\backup.ps1` — коммит всех изменений и `git push`.
+- `tools\install-backup-task.ps1` — ставит задачу Windows **«PoE2Pawn backup»**:
+  каждый час, с догоняющим запуском, если машина была выключена.
+
+Восстановление на другой машине:
+
+```
+git clone https://github.com/BANIK-cyber/PoE2Pawn
+cd PoE2Pawn
+run-ui.cmd
+```
+
+Для запуска нужен Python с `fastapi` и `uvicorn` (pip install fastapi "uvicorn[standard]" requests)
+и установленный Path of Building (PoE2).
+
 Веб-UI нужен как заготовка под будущий Electron/Avalonia: при переезде меняется
 только слой отображения, ядро и API остаются.
 
