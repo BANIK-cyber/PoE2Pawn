@@ -200,7 +200,16 @@ def compare_item(build, candidate):
         life_pct = float(candidate["stats"].get("lifePct", 0) or 0)
         if life_pct:
             d_life += life * (life_pct / 100.0)
+        # «#% increased maximum Strength» — в PoE2 1 сила даёт +2 жизни
+        str_pct = float(candidate["stats"].get("strPct", 0) or 0)
+        str_now = _stat(st, "Str")
+        if str_pct and str_now:
+            d_life += 2.0 * str_now * (str_pct / 100.0)
         d_es = (float(candidate["stats"]["es"]) - cur_es) * k_es
+        # «#% increased maximum Energy Shield» — процент от текущего щита
+        es_pct = float(candidate["stats"].get("esPct", 0) or 0)
+        if es_pct:
+            d_es += es * (es_pct / 100.0)
         d_fire = float(candidate["stats"]["fire"]) - cur_fire
         d_cold = float(candidate["stats"]["cold"]) - cur_cold
         d_light = float(candidate["stats"]["light"]) - cur_light
