@@ -310,6 +310,58 @@ def get_dev():
     return _cached("dev", compute)
 
 
+@app.get("/api/moves")
+def get_moves():
+    """Что конкретно сделать: связка диагностики с измерениями."""
+    def compute():
+        b, xml, calc = _effective()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            base = calc or pobmod.get_base(b["path"])
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PoB: {e}"}
+
+        result = {"ok": True, "damage": [], "defense": [], "notes": []}
+        try:
+            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+            damage = [r for r in rows if r["kind"] in ("support", "gem", "mod") and r["dps"] > 0.5]
+            damage.sort(key=lambda r: -r["dps"])
+            result["damage"] = [
+                {"text": _move_text(r), "dps": round(r["dps"], 1), "kind": r["kind"]}
+                for r in damage[:5]
+            ]
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("moves/dev", e)
+            result["notes"].append(f"замеры недоступны: {e}")
+
+        try:
+            a = advicemod.build_advice(b)
+            plan = advicemod.purchase_plan(a, b)
+            result["defense"] = [
+                {"text": f"{p['slot']}: {p['target']}", "effect": p["effect"], "why": p["why"]}
+                for p in plan[:4] if p.get("slot") and p.get("effect")
+            ]
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("moves/plan", e)
+
+        if not result["damage"] and not result["defense"]:
+            result["notes"].append("улучшений не нашлось — билд ровный")
+        return result
+
+    return _cached("moves", compute)
+
+
+def _move_text(row):
+    kind = row.get("kind")
+    label = row.get("label") or ""
+    if kind == "support":
+        return f"заменить поддержку: {label}"
+    if kind == "gem":
+        return "поднять уровень основного камня на +1"
+    return f"взять мод: {label}"
+
+
 @app.get("/api/tree")
 def get_tree():
     def compute():
