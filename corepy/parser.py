@@ -95,7 +95,6 @@ STAT_RULES = [
     ("dexPct", r"%s%%\s*increased\s+Dexterity" % NUM),
     ("intPct", r"%s%%\s*increased\s+Intelligence" % NUM),
     ("spiritPct", r"%s%%\s*increased\s+Spirit" % NUM),
-    ("esPct", r"%s%%\s*increased\s+Energy\s+Shield" % NUM),
     ("armourPct", r"%s%%\s*increased\s+Armour" % NUM),
     ("evasionPct", r"%s%%\s*increased\s+Evasion" % NUM),
     ("evasion", r"%s\s*to\s*Evasion\s+Rating" % NUM),
