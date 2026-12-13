@@ -85,8 +85,35 @@ python -m pytest tests -q
 
 Репозиторий: `https://github.com/BANIK-cyber/PoE2Pawn` (приватный).
 
-- `tools\backup.ps1` — коммит изменений и `git push`;
-- `tools\install-backup-task.ps1` — задача Windows «PoE2Pawn backup»: каждый час.
+Две ветки с разными ролями:
+
+- **`main`** — только проверенный код. Пушится **вручную**, когда этап закончен
+  и тесты зелёные.
+- **`auto-backup`** — техническая ветка для частых снимков. В неё каждые
+  30 минут уходит состояние рабочей папки, даже недоделанное.
+
+`tools\backup.ps1` делает снимок через `git write-tree` + `commit-tree` и пушит
+его в `auto-backup`. **Текущая ветка и её история не меняются** — в `main`
+ничего не просачивается, локальный HEAD остаётся на месте.
+
+`tools\install-backup-task.ps1` ставит задачу Windows «PoE2Pawn backup»
+(каждые 30 минут, с догоняющим запуском).
+
+Посмотреть снимки:
+
+```
+git fetch origin auto-backup
+git log --oneline origin/auto-backup
+```
+
+Восстановить состояние из снимка (не трогая main):
+
+```
+git checkout -b restore origin/auto-backup
+```
+
+Порядок работы: пишешь код → автобэкап раз в 30 минут страхует → когда этап
+готов и `pytest` зелёный, коммитишь и пушишь в `main` вручную.
 
 Восстановление на другой машине:
 
