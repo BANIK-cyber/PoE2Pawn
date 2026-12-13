@@ -139,7 +139,9 @@ function Compare-Item {
 
     # множители: сколько в билде "накручено" сверх значений на предметах
     $esSum = 0.0; $armSum = 0.0
-    foreach ($p in $Build.slots.Values) {
+    # фиксированный порядок обхода: иначе сумма дробей зависит от порядка ключей
+    foreach ($key in ($Build.slots.Keys | Sort-Object)) {
+        $p = $Build.slots[$key]
         $esSum  += [double]$p.stats.es
         $armSum += [double]$p.stats.armour
     }

@@ -4,15 +4,32 @@
 по мере переноса модулей из lib/*.ps1. Сверка с PowerShell-ядром
 делается тестом tools/diff/diff_item.py.
 """
+import json
 import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from . import parser
+from . import parser, build as buildmod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _build_path():
+    cfg_path = os.path.join(ROOT, "config.json")
+    if not os.path.exists(cfg_path):
+        return None
+    with open(cfg_path, encoding="utf-8-sig") as f:
+        cfg = json.load(f)
+    return cfg.get("buildPath")
+
+
+def _load_build():
+    path = _build_path()
+    if not path or not os.path.exists(path):
+        return None
+    return buildmod.load_build(path)
 
 
 class ItemRequest(BaseModel):
@@ -29,7 +46,35 @@ def item(req: ItemRequest):
     if not parser.is_item_text(req.text):
         return {"ok": False, "error": "это не предмет"}
     parsed = parser.parse_item(req.text)
-    return {"ok": True, "item": parsed}
+    result = None
+    b = _load_build()
+    if b:
+        result = buildmod.compare_item(b, parsed)
+    return {"ok": True, "item": parsed, "result": result}
+
+
+@app.get("/api/build")
+def get_build():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    slots = [
+        {"slot": k, "name": v["name"], "base": v["base"], "rarity": v["rarity"]}
+        for k, v in b["slots"].items()
+    ]
+    return {
+        "ok": True,
+        "class": b["class"],
+        "ascendancy": b["ascendancy"],
+        "level": b["level"],
+        "mainSkill": b["mainSkill"],
+        "mainGemLevel": b["mainGemLevel"],
+        "supports": b["supportCount"],
+        "hasTrigger": b["hasTrigger"],
+        "triggerSources": b["triggerSources"],
+        "stats": b["stats"],
+        "slots": slots,
+    }
 
 
 @app.post("/api/is-item")
