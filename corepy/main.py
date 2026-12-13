@@ -14,7 +14,7 @@ from . import paths
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
                trade as trademod, history as historymod, baserebuild, applied as appliedmod,
-               overlay as overlaymod)
+               overlay as overlaymod, itemcompare)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -315,6 +315,25 @@ def get_tree():
         return {"ok": True, "nodes": nodes}
 
     return _cached("tree", compute)
+
+
+class CompareItemsRequest(BaseModel):
+    a: str
+    b: str
+    slot: str | None = None
+
+
+@app.post("/api/compare-items")
+def post_compare_items(req: CompareItemsRequest):
+    b, xml, calc = _effective()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    if calc is None:
+        try:
+            calc = pobmod.get_base(b["path"])
+        except Exception as e:  # noqa: BLE001
+            return {"ok": False, "error": f"PoB: {e}"}
+    return itemcompare.compare(req.a, req.b, build=b, base_calc=calc, xml=xml, slot=req.slot)
 
 
 @app.post("/api/ref")
