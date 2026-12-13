@@ -18,6 +18,7 @@ if (-not $Root) { $Root = Split-Path $PSScriptRoot -Parent }
 . (Join-Path $Root "lib\Combat.ps1")
 . (Join-Path $Root "lib\Compare.ps1")
 . (Join-Path $Root "lib\Trade.ps1")
+. (Join-Path $Root "lib\TradePrice.ps1")
 . (Join-Path $Root "lib\BuildImport.ps1")
 . (Join-Path $Root "lib\PobBridge.ps1")
 . (Join-Path $Root "lib\PobWorker.ps1")
@@ -178,14 +179,24 @@ while ($listener.IsListening) {
                 if ($req.HttpMethod -ne "POST") { Write-Json $res @{ ok = $false } 405; break }
                 $body = (New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)).ReadToEnd()
                 $payload = $body | ConvertFrom-Json
-                $out = @()
+                $payloadRows = @()
                 foreach ($r in @($payload.rows)) {
                     $row = [pscustomobject]@{ cat = $r.cat; stats = @($r.stats) }
                     $q = New-TradeQueryJson -Row $row -StatsPath $statsPath -Status "any"
                     if (-not $q) { continue }
-                    $out += [pscustomobject]@{ key = $r.key; query = $q }
+                    $payloadRows += @{ key = $r.key; query = $q }
                 }
-                Write-Json $res ([pscustomobject]@{ ok = $true; queries = $out; note = "цены запрашивает клиент отдельным воркером" })
+                if ($payloadRows.Count -eq 0) { Write-Json $res @{ ok = $true; prices = @{} }; break }
+                . (Join-Path $Root "lib\TradePrice.ps1")
+                $job = Start-PriceJob -Payload $payloadRows -League $league
+                $job | Wait-Job -Timeout 120 | Out-Null
+                $results = @(Receive-Job $job -ErrorAction SilentlyContinue)
+                Remove-Job $job -Force -ErrorAction SilentlyContinue
+                $map = @{}
+                foreach ($r in $results) {
+                    if ($r.key) { $map[$r.key] = [pscustomobject]@{ text = $r.price; amount = $r.amount; currency = $r.currency } }
+                }
+                Write-Json $res ([pscustomobject]@{ ok = $true; prices = $map })
             }
             "/" { Send-Static $res (Join-Path $Root "ui-web\index.html") "text/html; charset=utf-8" }
             "/index.html" { Send-Static $res (Join-Path $Root "ui-web\index.html") "text/html; charset=utf-8" }

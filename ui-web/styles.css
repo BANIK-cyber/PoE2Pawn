@@ -117,3 +117,14 @@ button.primary:hover { background: #251e13; }
 .verdict.yes { color: var(--green); }
 .verdict.no { color: var(--red); }
 .verdict.maybe { color: var(--amber); }
+
+.price {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--gold);
+  font-size: 12px;
+  background: #1a1610;
+}

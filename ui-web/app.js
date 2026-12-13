@@ -52,11 +52,48 @@ async function loadAnalysis() {
 async function loadPlan() {
   const r = await api("/api/plan");
   if (!r.ok) { el("plan").innerHTML = `<div class="muted">Нет данных</div>`; return; }
-  el("plan").innerHTML = r.plan.map((p, i) => `<div class="row-item">
-    <div class="head"><span class="t">${i + 1}. ${esc(p.slot)}</span><span class="val">${esc(p.effect)}</span></div>
-    <div class="d">${esc(p.target)}</div>
-    <div class="d">${esc(p.why)}</div>
-  </div>`).join("");
+  window.__planRows = r.plan;
+  renderPlan();
+}
+
+function renderPlan() {
+  const rows = window.__planRows || [];
+  const prices = window.__planPrices || {};
+  el("plan").innerHTML = rows.map((p, i) => {
+    const key = `${p.slot}|${p.target}`;
+    const price = prices[key] ? `<span class="price">${esc(prices[key].text)}</span>` : "";
+    return `<div class="row-item">
+      <div class="head"><span class="t">${i + 1}. ${esc(p.slot)}</span>
+        <span class="val">${esc(p.effect)} ${price}</span></div>
+      <div class="d">${esc(p.target)}</div>
+      <div class="d">${esc(p.why)}</div>
+    </div>`;
+  }).join("");
+}
+
+async function loadPrices(kind) {
+  let payload = [];
+  if (kind === "plan") {
+    payload = (window.__planRows || [])
+      .filter(r => r.cat && r.stats && r.stats.length)
+      .map(r => ({ key: `${r.slot}|${r.target}`, cat: r.cat, stats: r.stats }));
+  } else {
+    payload = (window.__devRows || [])
+      .filter(r => r.stat && r.cat)
+      .map(r => ({ key: `dev|${r.label}`, cat: r.cat, stats: [{ text: r.stat, min: r.min }] }));
+  }
+  if (!payload.length) return;
+  const status = kind === "plan" ? el("planStatus") : el("devStatus");
+  status.textContent = "считаю цены (трейд, до минуты)…";
+  const r = await api("/api/prices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows: payload })
+  });
+  status.textContent = r.ok ? "готово" : "не получилось";
+  if (!r.ok) return;
+  if (kind === "plan") { window.__planPrices = r.prices; renderPlan(); }
+  else { window.__devPrices = r.prices; renderDev(); }
 }
 
 async function checkItem() {
@@ -100,6 +137,7 @@ el("tabs").addEventListener("click", (e) => {
   location.hash = tab;
   if (tab === "analysis" && !window.__analysisLoaded) { window.__analysisLoaded = true; loadAnalysis(); }
   if (tab === "plan" && !window.__planLoaded) { window.__planLoaded = true; loadPlan(); }
+  if (tab === "dev" && !window.__devLoaded) { window.__devLoaded = true; loadDev(); }
 });
 
 function activateTab(tab) {
@@ -111,6 +149,48 @@ function activateTab(tab) {
 window.addEventListener("hashchange", () => activateTab(location.hash.slice(1)));
 
 el("btnCheck").addEventListener("click", checkItem);
+
+async function loadDev() {
+  el("dev").innerHTML = `<div class="muted">Считаю варианты через PoB… это до 15 секунд</div>`;
+  const r = await api("/api/dev");
+  if (!r.ok) { el("dev").innerHTML = `<div class="muted">PoB недоступен</div>`; return; }
+  window.__devRows = r.rows;
+  renderDev();
+}
+
+function renderDev() {
+  const all = window.__devRows || [];
+  // как в настольном окне: 2 поддержки + 4 остальных, чтобы список не забивался одним типом
+  const sup = all.filter(r => r.kind === "support").slice(0, 2);
+  const oth = all.filter(r => r.kind !== "support").slice(0, 4);
+  const rows = [...sup, ...oth].sort((a, b) => b.dps - a.dps);
+  const prices = window.__devPrices || {};
+  el("dev").innerHTML = rows.map((x, i) => {
+    const key = `dev|${x.label}`;
+    const price = prices[key] ? `<span class="price">${esc(prices[key].text)}</span>` : "";
+    const sev = x.dps >= 5 ? "ok" : x.dps > 0 ? "mid" : "high";
+    const sign = x.dps >= 0 ? "+" : "";
+    return `<div class="row-item ${sev}">
+      <div class="head"><span class="t">${i + 1}. ${esc(x.label)}</span>
+        <span class="val" style="color:${x.dps >= 5 ? "var(--green)" : x.dps > 0 ? "var(--amber)" : "var(--red)"}">${sign}${x.dps.toFixed(1)}% урона ${price}</span></div>
+    </div>`;
+  }).join("") || `<div class="muted">нет вариантов</div>`;
+}
+
+async function loadTree() {
+  el("devStatus").textContent = "перебираю узлы (до 10 секунд)…";
+  const r = await api("/api/tree");
+  if (!r.ok) { el("devStatus").textContent = "не получилось"; return; }
+  el("devStatus").textContent = `узлов: ${r.nodes.length}`;
+  el("tree").innerHTML = r.nodes.slice(0, 8).map(x => `<div class="row-item ok">
+    <div class="head"><span class="t">${esc(x.name)}</span>
+      <span class="val">+${x.dps.toFixed(1)}% урона${x.ehp > 0.3 ? ` · +${x.ehp.toFixed(1)}% живучести` : ""}</span></div>
+  </div>`).join("");
+}
+
+el("btnPlanPrices").addEventListener("click", () => loadPrices("plan"));
+el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
+el("btnTree").addEventListener("click", loadTree);
 
 el("btnPaste").addEventListener("click", async () => {
   try {
