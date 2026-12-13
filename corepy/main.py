@@ -9,7 +9,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from . import parser, build as buildmod, advice as advicemod
+from . import parser, build as buildmod, advice as advicemod, combat as combatmod, pob as pobmod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -30,6 +30,14 @@ def _load_build():
     if not path or not os.path.exists(path):
         return None
     return buildmod.load_build(path)
+
+
+def _load_cfg():
+    cfg_path = os.path.join(ROOT, "config.json")
+    if not os.path.exists(cfg_path):
+        return {}
+    with open(cfg_path, encoding="utf-8-sig") as f:
+        return json.load(f)
 
 
 class ItemRequest(BaseModel):
@@ -94,6 +102,19 @@ def get_plan():
     a = advicemod.build_advice(b)
     plan = advicemod.purchase_plan(a, b)
     return {"ok": True, "plan": plan}
+
+
+@app.get("/api/analyze")
+def get_analyze():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        base = pobmod.get_base(b["path"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    an = combatmod.build_analysis(b, base, cfg=_load_cfg())
+    return {"ok": True, **an}
 
 
 @app.post("/api/is-item")

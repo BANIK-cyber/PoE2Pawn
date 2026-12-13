@@ -5,6 +5,8 @@
 """
 import json
 import sys
+
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 import urllib.request
 
 PS_ITEM = "http://127.0.0.1:8787/api/item"
@@ -15,6 +17,8 @@ PS_ADVICE = "http://127.0.0.1:8787/api/advice"
 PY_ADVICE = "http://127.0.0.1:8788/api/advice"
 PS_PLAN = "http://127.0.0.1:8787/api/plan"
 PY_PLAN = "http://127.0.0.1:8788/api/plan"
+PS_ANALYZE = "http://127.0.0.1:8787/api/analyze"
+PY_ANALYZE = "http://127.0.0.1:8788/api/analyze"
 
 SAMPLES = {
     "ring life+res": """Rarity: RARE
@@ -182,6 +186,17 @@ def norm_plan(p):
     return {"ok": True, "plan": out}
 
 
+def norm_analyze(a):
+    if not a.get("ok"):
+        return {"ok": False, "error": a.get("error")}
+    def rows(key):
+        return [
+            {"t": r.get("t"), "v": r.get("v"), "d": r.get("d"), "sev": r.get("sev")}
+            for r in (a.get(key) or [])
+        ]
+    return {"ok": True, "survival": rows("survival"), "damage": rows("damage")}
+
+
 def diff(label, a, b):
     if a == b:
         print(f"OK   {label}")
@@ -202,6 +217,7 @@ def main():
     failures += diff("build", norm_build(get(PS_BUILD)), norm_build(get(PY_BUILD)))
     failures += diff("advice", norm_advice(get(PS_ADVICE)), norm_advice(get(PY_ADVICE)))
     failures += diff("plan", norm_plan(get(PS_PLAN)), norm_plan(get(PY_PLAN)))
+    failures += diff("analyze", norm_analyze(get(PS_ANALYZE)), norm_analyze(get(PY_ANALYZE)))
 
     for name, text in SAMPLES.items():
         ps = post(PS_ITEM, text)
