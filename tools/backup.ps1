@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Бэкап PoE2Pawn в GitHub: коммит + push.
 # Запускается вручную или по расписанию (см. tools\install-backup-task.ps1).
 

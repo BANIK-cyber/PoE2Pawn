@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 # Ставит бэкап в GitHub на расписание (каждый час). Запуск от текущего пользователя.
 
 $root = Split-Path $PSScriptRoot -Parent
