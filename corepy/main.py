@@ -14,9 +14,21 @@ from . import paths
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
                trade as trademod, history as historymod, baserebuild, applied as appliedmod,
-               overlay as overlaymod, itemcompare)
+               overlay as overlaymod, itemcompare,
+               settings as settingsmod, applog)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
+
+
+@app.exception_handler(Exception)
+async def _unhandled(request, exc):  # noqa: ANN001
+    applog.log_exc(f"запрос {request.url.path}", exc)
+    return JSONResponse({"ok": False, "error": f"внутренняя ошибка: {exc}"}, status_code=500)
+
+
+@app.on_event("startup")
+def _startup_log():
+    applog.log(f"старт: frozen={paths.FROZEN}, pob={getattr(pobmod, 'available', lambda: False)()}")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI_DIR = os.path.join(ROOT, "ui-web")
@@ -39,11 +51,7 @@ def _load_build():
 
 
 def _load_cfg():
-    cfg_path = paths.config_path()
-    if not os.path.exists(cfg_path):
-        return {}
-    with open(cfg_path, encoding="utf-8-sig") as f:
-        return json.load(f)
+    return settingsmod.load()
 
 
 def _effective():
@@ -546,15 +554,44 @@ def post_reload():
     return {"ok": True, "title": f"{b['class']} · {b['ascendancy']} · {b['level']} ур."}
 
 
+class SettingsRequest(BaseModel):
+    pobPath: str | None = None
+    league: str | None = None
+
+
+@app.get("/api/settings")
+def get_settings():
+    cfg = settingsmod.load()
+    return {
+        "ok": True,
+        "pobPath": cfg.get("pobPath"),
+        "detectedPob": settingsmod.detect_pob(),
+        "effectivePob": settingsmod.effective_pob_path(),
+        "league": cfg.get("league"),
+        "pobAvailable": pobmod.available(),
+        "pobError": getattr(pobmod, "POB_ERROR", None),
+        "buildPath": cfg.get("buildPath"),
+    }
+
+
+@app.post("/api/settings")
+def post_settings(req: SettingsRequest):
+    changes = {}
+    if req.pobPath is not None:
+        changes["pobPath"] = req.pobPath or None
+    if req.league is not None:
+        changes["league"] = req.league
+    cfg = settingsmod.save(**changes)
+    applog.log(f"настройки: pobPath={cfg.get('pobPath')} league={cfg.get('league')}")
+    needs_restart = bool(req.pobPath and req.pobPath != getattr(pobmod, "POB_DIR", None))
+    return {"ok": True, "pobPath": cfg.get("pobPath"), "league": cfg.get("league"),
+            "restart": needs_restart, "effectivePob": settingsmod.effective_pob_path()}
+
+
 @app.get("/api/log")
 def get_log():
-    """Последние строки журнала (как F8 в старом окне)."""
-    path = paths.data_write("poe.log")
-    if not os.path.exists(path):
-        return {"ok": True, "text": "журнал пуст — проблем с движком пока не было"}
-    with open(path, encoding="utf-8", errors="replace") as f:
-        lines = f.readlines()[-200:]
-    return {"ok": True, "text": "".join(lines)}
+    text = applog.tail()
+    return {"ok": True, "text": text or "журнал пуст — проблем пока не было", "path": str(paths.WRITABLE)}
 
 
 @app.post("/api/rebuild")

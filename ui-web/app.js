@@ -317,6 +317,7 @@ el("btnPaste").addEventListener("click", async () => {
 loadBuild().then(() => {
   refreshApplied();
   refreshOverlayButtons();
+  maybeWelcome();
   const tab = location.hash.slice(1);
   if (tab && tab !== "build") activateTab(tab);
 }).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
@@ -530,3 +531,51 @@ Prismatic Ring
 +50 to maximum Mana`;
   setTimeout(() => el("btnCompare").click(), 600);
 }
+
+// ---- настройки ----
+async function openSettings() {
+  const r = await api("/api/settings");
+  el("setPobPath").value = r.pobPath || r.effectivePob || "";
+  el("setLeague").value = r.league || "";
+  el("setPobHint").textContent = r.pobAvailable
+    ? `PoB работает: ${r.effectivePob}`
+    : `PoB не найден${r.pobError ? ": " + r.pobError : ""} — укажи папку вручную`;
+  el("setStatus").textContent = "";
+  el("dlgSettings").showModal();
+}
+
+el("btnSettings").addEventListener("click", openSettings);
+el("btnSettingsClose").addEventListener("click", () => el("dlgSettings").close());
+el("btnSettingsSave").addEventListener("click", async () => {
+  const r = await api("/api/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      pobPath: el("setPobPath").value.trim() || "",
+      league: el("setLeague").value.trim() || ""
+    })
+  });
+  if (!r.ok) { el("setStatus").textContent = "не сохранилось"; return; }
+  el("setStatus").textContent = r.restart ? "сохранено, нужен перезапуск" : "сохранено";
+});
+
+// ---- первый запуск ----
+async function maybeWelcome() {
+  const b = await api("/api/build");
+  if (b.ok) return;
+  el("dlgWelcome").showModal();
+}
+
+el("btnWelcomeSkip").addEventListener("click", () => el("dlgWelcome").close());
+el("btnWelcomeOk").addEventListener("click", async () => {
+  const code = el("welcomeCode").value.trim();
+  if (!code) { el("welcomeStatus").textContent = "вставь код"; return; }
+  el("welcomeStatus").textContent = "загружаю…";
+  const r = await api("/api/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code })
+  });
+  if (!r.ok) { el("welcomeStatus").textContent = r.error || "не получилось"; return; }
+  location.reload();
+});
