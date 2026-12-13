@@ -5,6 +5,7 @@
 """
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOLS = os.path.join(ROOT, "tools")
@@ -14,6 +15,25 @@ if TOOLS not in sys.path:
 import pob_calc  # noqa: E402
 
 _cache = {}
+_pool = None
+
+
+def _calc_one(xml_text: str):
+    """Работа в дочернем процессе: PoB уже загружен при импорте модуля."""
+    return pob_calc.calc_and_capture(xml_text)
+
+
+def calc_many(xml_texts, workers: int = 4):
+    """Считает несколько вариантов билда параллельно по процессам."""
+    global _pool
+    if not xml_texts:
+        return []
+    if len(xml_texts) == 1:
+        return [pob_calc.calc_and_capture(xml_texts[0])]
+    if _pool is None:
+        _pool = ProcessPoolExecutor(max_workers=workers)
+    size = min(workers, len(xml_texts))
+    return list(_pool.map(_calc_one, xml_texts, chunksize=max(1, len(xml_texts) // size)))
 
 
 def get_base(xml_path: str, want_groups: bool = True):
