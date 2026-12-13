@@ -5,9 +5,9 @@ import re
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from . import paths
 POB_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "PathOfBuilding-PoE2")
-BASES_OUT = os.path.join(ROOT, "data", "bases.json")
-GEMS_OUT = os.path.join(ROOT, "data", "gems.json")
+
 
 SLOT_MAP = {
     "amulet": "Amulet", "talisman": "Amulet",
@@ -72,7 +72,7 @@ def rebuild_bases(pob_dir=POB_DIR):
 
     out = {"generatedAt": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
            "count": len(bases), "bases": bases}
-    with open(BASES_OUT, "w", encoding="utf-8") as f:
+    with open(paths.data_write("bases.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, separators=(",", ":"))
     return len(bases)
 
@@ -85,8 +85,9 @@ def rebuild_gems():
     if not os.path.exists(script):
         return 0
     subprocess.run([sys.executable, script], cwd=ROOT, check=True, capture_output=True)
-    if os.path.exists(GEMS_OUT):
-        with open(GEMS_OUT, encoding="utf-8") as f:
+    gems_out = paths.data_write("gems.json")
+    if os.path.exists(gems_out):
+        with open(gems_out, encoding="utf-8") as f:
             return len(json.load(f))
     return 0
 

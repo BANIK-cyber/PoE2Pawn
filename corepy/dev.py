@@ -6,8 +6,7 @@ import xml.etree.ElementTree as ET
 from . import parser as itemparser  # noqa: F401
 from .pob import pob_calc, calc_many
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GEMS_PATH = os.path.join(ROOT, "data", "gems.json")
+from . import paths
 
 _gems = None
 
@@ -27,7 +26,7 @@ MODS = [
 def load_gems():
     global _gems
     if _gems is None:
-        with open(GEMS_PATH, encoding="utf-8") as f:
+        with open(paths.data_file("gems.json"), encoding="utf-8") as f:
             _gems = json.load(f)
     return _gems
 

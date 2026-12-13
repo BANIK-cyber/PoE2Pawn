@@ -7,9 +7,7 @@ from datetime import datetime
 from . import importcodes, build as buildmod
 from .pob import pob_calc  # noqa: F401  (движок прогревается при импорте)
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HISTORY_PATH = os.path.join(ROOT, "data", "builds.json")
-BUILDS_DIR = os.path.join(ROOT, "data", "builds")
+from . import paths
 
 
 def read_history():
@@ -43,7 +41,7 @@ def add_entry(title, path, source="import"):
 
 
 def _cfg_path():
-    return os.path.join(ROOT, "config.json")
+    return paths.config_path()
 
 
 def _load_cfg():

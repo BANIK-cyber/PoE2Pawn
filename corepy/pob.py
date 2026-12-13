@@ -7,10 +7,14 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TOOLS = os.path.join(ROOT, "tools")
-if TOOLS not in sys.path:
-    sys.path.insert(0, TOOLS)
+from . import paths
+
+os.environ.setdefault("PAWN_TMP", os.path.join(paths.WRITABLE, "tmp"))
+
+if not paths.FROZEN:
+    TOOLS = os.path.join(paths.BUNDLE, "tools")
+    if TOOLS not in sys.path:
+        sys.path.insert(0, TOOLS)
 
 import pob_calc  # noqa: E402
 
@@ -28,6 +32,10 @@ def calc_many(xml_texts, workers: int = 4):
     global _pool
     if not xml_texts:
         return []
+    # внутри собранного .exe пул процессов не используем: дочерний процесс
+    # запускает тот же exe и это легко превращается в рекурсию
+    if paths.FROZEN:
+        return [pob_calc.calc_and_capture(x) for x in xml_texts]
     if len(xml_texts) == 1:
         return [pob_calc.calc_and_capture(xml_texts[0])]
     if _pool is None:
