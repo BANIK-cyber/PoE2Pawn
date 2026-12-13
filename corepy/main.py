@@ -9,7 +9,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from . import parser, build as buildmod, advice as advicemod, combat as combatmod, pob as pobmod
+from . import parser, build as buildmod, advice as advicemod, combat as combatmod, pob as pobmod, dev as devmod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -115,6 +115,33 @@ def get_analyze():
         return {"ok": False, "error": f"PoB: {e}"}
     an = combatmod.build_analysis(b, base, cfg=_load_cfg())
     return {"ok": True, **an}
+
+
+@app.get("/api/dev")
+def get_dev():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        base = pobmod.get_base(b["path"])
+        rows = devmod.measure(b, base, b["path"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    return {"ok": True, "rows": rows}
+
+
+@app.get("/api/tree")
+def get_tree():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        with open(b["path"], encoding="utf-8-sig") as f:
+            xml = f.read()
+        nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    return {"ok": True, "nodes": nodes}
 
 
 @app.post("/api/is-item")

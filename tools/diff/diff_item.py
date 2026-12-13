@@ -17,6 +17,10 @@ PS_ADVICE = "http://127.0.0.1:8787/api/advice"
 PY_ADVICE = "http://127.0.0.1:8788/api/advice"
 PS_PLAN = "http://127.0.0.1:8787/api/plan"
 PY_PLAN = "http://127.0.0.1:8788/api/plan"
+PS_TREE = "http://127.0.0.1:8787/api/tree"
+PY_TREE = "http://127.0.0.1:8788/api/tree"
+PS_DEV = "http://127.0.0.1:8787/api/dev"
+PY_DEV = "http://127.0.0.1:8788/api/dev"
 PS_ANALYZE = "http://127.0.0.1:8787/api/analyze"
 PY_ANALYZE = "http://127.0.0.1:8788/api/analyze"
 
@@ -197,6 +201,32 @@ def norm_analyze(a):
     return {"ok": True, "survival": rows("survival"), "damage": rows("damage")}
 
 
+def norm_dev(a):
+    if not a.get("ok"):
+        return {"ok": False, "error": a.get("error")}
+    rows = []
+    for r in (a.get("rows") or []):
+        rows.append({
+            "label": r.get("label"),
+            "dps": round(float(r.get("dps") or 0), 2),
+            "ehp": round(float(r.get("ehp") or 0), 2),
+            "stat": r.get("stat"), "min": r.get("min"),
+            "cat": r.get("cat"), "kind": r.get("kind"),
+        })
+    return {"ok": True, "rows": rows}
+
+
+def norm_tree(a):
+    if not a.get("ok"):
+        return {"ok": False, "error": a.get("error")}
+    nodes = [
+        {"name": n.get("name"), "dps": round(float(n.get("dps") or 0), 2),
+         "ehp": round(float(n.get("ehp") or 0), 2), "type": n.get("type")}
+        for n in (a.get("nodes") or [])
+    ]
+    return {"ok": True, "nodes": nodes}
+
+
 def diff(label, a, b):
     if a == b:
         print(f"OK   {label}")
@@ -218,6 +248,8 @@ def main():
     failures += diff("advice", norm_advice(get(PS_ADVICE)), norm_advice(get(PY_ADVICE)))
     failures += diff("plan", norm_plan(get(PS_PLAN)), norm_plan(get(PY_PLAN)))
     failures += diff("analyze", norm_analyze(get(PS_ANALYZE)), norm_analyze(get(PY_ANALYZE)))
+    failures += diff("dev", norm_dev(get(PS_DEV)), norm_dev(get(PY_DEV)))
+    failures += diff("tree", norm_tree(get(PS_TREE)), norm_tree(get(PY_TREE)))
 
     for name, text in SAMPLES.items():
         ps = post(PS_ITEM, text)

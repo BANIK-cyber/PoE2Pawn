@@ -259,5 +259,6 @@ function Invoke-DevMeasure {
             stat = $a.stat; min = $a.min; cat = $a.cat; kind = $a.kind
         }
     }
-    return @($rows | Sort-Object -Property dps -Descending)
+    # второй ключ — подпись: иначе при равном dps порядок недетерминирован
+    return @($rows | Sort-Object -Property @{ Expression = { [double]$_.dps }; Descending = $true }, @{ Expression = { $_.label } })
 }
