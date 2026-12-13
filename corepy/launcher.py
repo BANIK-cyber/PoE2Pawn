@@ -30,16 +30,41 @@ def _appdata():
 
 
 def _open_window():
-    edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-    if not os.path.exists(edge):
-        edge = r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
-    if not os.path.exists(edge):
-        edge = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+    """Открывает окно приложения.
+
+    Важно: если браузер уже запущен с тем же профилем, флаг --app игнорируется и
+    ссылка открывается обычной вкладкой. Поэтому берём отдельный профиль —
+    тогда стартует свой процесс браузера, и окно действительно без адресной строки.
+    """
+    browser = None
+    for cand in (
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ):
+        if os.path.exists(cand):
+            browser = cand
+            break
+    if not browser:
+        import webbrowser
+        webbrowser.open(BASE + "/")
+        return
+
+    profile = os.path.join(_appdata(), "ui-window")
+    os.makedirs(profile, exist_ok=True)
     try:
-        # профиль по умолчанию: не создаёт второй профиль на диске и не показывает
-        # экран первого запуска, в отличие от свежего --user-data-dir
-        subprocess.Popen([edge, f"--app={BASE}/", "--window-size=1240,860",
-                          "--no-first-run", "--no-default-browser-check"])
+        subprocess.Popen([
+            browser,
+            f"--app={BASE}/",
+            f"--user-data-dir={profile}",
+            "--window-size=1240,860",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-features=msEdgeWelcomePage,msEdgeAdblockOnboarding,msImplicitSignin",
+            "--disable-sync",
+            "--no-service-autorun",
+            "--disable-background-networking",
+        ])
     except Exception:  # noqa: BLE001
         import webbrowser
         webbrowser.open(BASE + "/")
