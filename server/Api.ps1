@@ -133,6 +133,8 @@ while ($listener.IsListening) {
                 Write-Json $res ([pscustomobject]@{
                     ok = $true; life = $a.life; es = $a.es; pool = $a.pool; ehp = $a.ehp
                     fire = $a.fire; cold = $a.cold; light = $a.light; chaos = $a.chaos
+                    crit = $a.crit; armour = $a.armour; evasion = $a.evasion
+                    mainSkill = $a.mainSkill; verdict = $a.verdict
                     problems = @($a.problems); rows = @($a.rows)
                 })
             }

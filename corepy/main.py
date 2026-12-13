@@ -9,7 +9,7 @@ import os
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from . import parser, build as buildmod
+from . import parser, build as buildmod, advice as advicemod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -75,6 +75,25 @@ def get_build():
         "stats": b["stats"],
         "slots": slots,
     }
+
+
+@app.get("/api/advice")
+def get_advice():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    a = advicemod.build_advice(b)
+    return {"ok": True, **a}
+
+
+@app.get("/api/plan")
+def get_plan():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    a = advicemod.build_advice(b)
+    plan = advicemod.purchase_plan(a, b)
+    return {"ok": True, "plan": plan}
 
 
 @app.post("/api/is-item")

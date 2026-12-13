@@ -11,6 +11,10 @@ PS_ITEM = "http://127.0.0.1:8787/api/item"
 PY_ITEM = "http://127.0.0.1:8788/api/item"
 PS_BUILD = "http://127.0.0.1:8787/api/build"
 PY_BUILD = "http://127.0.0.1:8788/api/build"
+PS_ADVICE = "http://127.0.0.1:8787/api/advice"
+PY_ADVICE = "http://127.0.0.1:8788/api/advice"
+PS_PLAN = "http://127.0.0.1:8787/api/plan"
+PY_PLAN = "http://127.0.0.1:8788/api/plan"
 
 SAMPLES = {
     "ring life+res": """Rarity: RARE
@@ -130,6 +134,54 @@ def norm_build(b):
     }
 
 
+def norm_advice(a):
+    if not a.get("ok"):
+        return {"ok": False}
+    def r(x):
+        try:
+            return round(float(x), 4)
+        except (TypeError, ValueError):
+            return x
+    problems = [
+        {"sev": p.get("sev"), "title": p.get("title"), "detail": p.get("detail"),
+         "fix": p.get("fix"), "gain": p.get("gain")}
+        for p in (a.get("problems") or [])
+    ]
+    rows = [
+        {"slot": r0.get("slot"), "display": r0.get("display"), "name": r0.get("name"),
+         "base": r0.get("base"), "issues": list(r0.get("issues") or [])}
+        for r0 in (a.get("rows") or [])
+    ]
+    return {
+        "ok": True,
+        "life": r(a.get("life")), "es": r(a.get("es")), "pool": r(a.get("pool")), "ehp": r(a.get("ehp")),
+        "fire": r(a.get("fire")), "cold": r(a.get("cold")), "light": r(a.get("light")), "chaos": r(a.get("chaos")),
+        "crit": r(a.get("crit")), "armour": r(a.get("armour")), "evasion": r(a.get("evasion")),
+        "verdict": a.get("verdict"), "problems": problems, "rows": rows,
+    }
+
+
+def norm_plan(p):
+    if not p.get("ok"):
+        return {"ok": False}
+    out = []
+    for x in (p.get("plan") or []):
+        stats = [
+            {"text": s.get("text"), "min": s.get("min")}
+            for s in (x.get("stats") or [])
+        ]
+        try:
+            w = round(float(x.get("weight") or 0), 4)
+        except (TypeError, ValueError):
+            w = 0
+        out.append({
+            "n": x.get("n"), "slot": x.get("slot"), "target": x.get("target"),
+            "why": x.get("why"), "effect": x.get("effect"), "weight": w,
+            "cat": x.get("cat"), "stats": stats,
+        })
+    return {"ok": True, "plan": out}
+
+
 def diff(label, a, b):
     if a == b:
         print(f"OK   {label}")
@@ -148,6 +200,8 @@ def main():
     failures = 0
 
     failures += diff("build", norm_build(get(PS_BUILD)), norm_build(get(PY_BUILD)))
+    failures += diff("advice", norm_advice(get(PS_ADVICE)), norm_advice(get(PY_ADVICE)))
+    failures += diff("plan", norm_plan(get(PS_PLAN)), norm_plan(get(PY_PLAN)))
 
     for name, text in SAMPLES.items():
         ps = post(PS_ITEM, text)

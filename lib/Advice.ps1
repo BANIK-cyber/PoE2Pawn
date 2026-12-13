@@ -45,7 +45,7 @@ function Get-BuildAdvice {
             [void]$problems.Add([pscustomobject]@{
                 sev = "high"
                 title = "$($e.n) $([int]$e.v)% — недокап $([int](75 - $e.v))"
-                detail = "Сейчас урон $($e.n.ToString().ToLower()) бьёт в $([math]::Round($mult,1)) раза больнее, чем при капе."
+                detail = "Сейчас урон $($e.n.ToString().ToLower()) бьёт в $([string]::Format([System.Globalization.CultureInfo]::InvariantCulture, '{0:0.#}', $mult)) раза больнее, чем при капе."
                 fix = "Нужно +$([int](75 - $e.v))% на кольце, амулете или поясе."
                 gain = "+$gain% живучести против $($GEN[$e.n])"
             })
@@ -127,7 +127,8 @@ function Get-BuildAdvice {
     }
 
     # порядок: сначала то, где больше проблем
-    $rows = @($rows | Sort-Object @{ Expression = { if ($_.issues -contains "в порядке") { 1 } else { 0 } } }, @{ Expression = { $_.issues.Count }; Descending = $true })
+    # третий ключ — слот: иначе порядок строк недетерминирован
+    $rows = @($rows | Sort-Object @{ Expression = { if ($_.issues -contains "в порядке") { 1 } else { 0 } } }, @{ Expression = { $_.issues.Count }; Descending = $true }, @{ Expression = { $_.slot } })
 
     # --- рекомендации по слотам
     $tips = New-Object System.Collections.ArrayList
