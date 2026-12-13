@@ -132,6 +132,18 @@ async function checkItem() {
     <div class="muted">${esc(it.name)} · ${esc(it.base)} · слот: ${esc(it.slot)}</div>
     <ul class="muted">${reasons}</ul>
     ${pobHtml}`;
+
+  // оверлей поверх игры
+  api("/api/overlay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      verdict, label,
+      name: it.name,
+      reasons: (res?.reasons ?? []).slice(0, 2),
+      seconds: 9
+    })
+  }).catch(() => { });
 }
 
 el("tabs").addEventListener("click", (e) => {

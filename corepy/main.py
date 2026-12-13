@@ -62,6 +62,14 @@ class PricesRequest(BaseModel):
     rows: list[PriceRow]
 
 
+class OverlayRequest(BaseModel):
+    verdict: str = "maybe"
+    label: str = ""
+    name: str = ""
+    reasons: list[str] = []
+    seconds: int = 9
+
+
 @app.get("/api/status")
 def status():
     return {"ok": True, "engine": "python", "parser": "ported"}
@@ -237,6 +245,26 @@ def currency_icon(name: str):
     if not os.path.exists(path):
         return JSONResponse({"ok": False}, status_code=404)
     return FileResponse(path, media_type="image/png")
+
+
+@app.post("/api/overlay")
+def post_overlay(req: OverlayRequest):
+    import subprocess
+    import sys
+    cfg = _load_cfg()
+    pos = {}
+    if cfg.get("overlayX") is not None and cfg.get("overlayY") is not None:
+        pos = {"x": cfg["overlayX"], "y": cfg["overlayY"]}
+    payload = {
+        "verdict": req.verdict, "label": req.label, "name": req.name,
+        "reasons": req.reasons, "seconds": req.seconds, "position": pos,
+    }
+    try:
+        subprocess.Popen([sys.executable, "-m", "corepy.overlay_app", json.dumps(payload, ensure_ascii=False)],
+                         cwd=ROOT, creationflags=0x08000000)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+    return {"ok": True}
 
 
 @app.post("/api/is-item")
