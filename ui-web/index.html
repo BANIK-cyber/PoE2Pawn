@@ -15,6 +15,10 @@
     </div>
   </div>
   <div class="actions">
+    <span id="appliedBadge" class="badge hidden"></span>
+    <button id="btnReload" class="ghost">обновить</button>
+    <button id="btnBases" class="ghost">базы</button>
+    <button id="btnLog" class="ghost">лог</button>
     <button id="btnHistory" class="ghost">история</button>
     <button id="btnImport" class="ghost">＋ билд</button>
   </div>
@@ -100,6 +104,12 @@
   <h3>История билдов</h3>
   <div id="historyList" class="list"></div>
   <div class="row"><button id="btnHistoryClose">Закрыть</button></div>
+</dialog>
+
+<dialog id="dlgLog">
+  <h3>Журнал</h3>
+  <pre id="logText" style="max-height:420px;overflow:auto;white-space:pre-wrap;font-size:12px"></pre>
+  <div class="row"><button id="btnLogClose">Закрыть</button></div>
 </dialog>
 
 <script src="/app.js"></script>

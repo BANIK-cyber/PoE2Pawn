@@ -12,3 +12,5 @@ data/builds/
 data/custom-build.xml
 *.tmp
 tmp/
+ui-window/
+userdata/

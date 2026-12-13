@@ -131,7 +131,23 @@ async function checkItem() {
     <div class="verdict ${verdict}">${label}</div>
     <div class="muted">${esc(it.name)} · ${esc(it.base)} · слот: ${esc(it.slot)}</div>
     <ul class="muted">${reasons}</ul>
-    ${pobHtml}`;
+    ${pobHtml}
+    <div class="row"><button id="btnApply" class="primary small">Надеть виртуально</button>
+      <span id="applyStatus" class="muted"></span></div>`;
+
+  el("btnApply").addEventListener("click", async () => {
+    const ar = await api("/api/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text })
+    });
+    if (!ar.ok) { el("applyStatus").textContent = ar.error || "не вышло"; return; }
+    el("applyStatus").textContent = `надет: ${ar.slot}`;
+    await refreshApplied();
+    window.__analysisLoaded = false;
+    window.__planLoaded = false;
+    window.__devLoaded = false;
+  });
 
   // оверлей поверх игры
   api("/api/overlay", {
@@ -167,6 +183,30 @@ function activateTab(tab) {
 window.addEventListener("hashchange", () => activateTab(location.hash.slice(1)));
 
 el("btnCheck").addEventListener("click", checkItem);
+
+async function refreshApplied() {
+  const r = await api("/api/applied");
+  const badge = el("appliedBadge");
+  if (!r.ok || !r.count) {
+    badge.classList.add("hidden");
+    return;
+  }
+  badge.classList.remove("hidden");
+  badge.textContent = `виртуально надето: ${r.count} ✕`;
+  badge.title = (r.items || []).map(x => `${x.slot}: ${x.name}`).join("\n");
+  badge.onclick = async () => {
+    await api("/api/unapply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({})
+    });
+    await refreshApplied();
+    window.__analysisLoaded = false;
+    window.__planLoaded = false;
+    window.__devLoaded = false;
+    location.reload();
+  };
+}
 
 async function loadDev() {
   el("dev").innerHTML = `<div class="muted">Считаю варианты через PoB… это до 15 секунд</div>`;
@@ -241,6 +281,7 @@ el("btnPaste").addEventListener("click", async () => {
 });
 
 loadBuild().then(() => {
+  refreshApplied();
   const tab = location.hash.slice(1);
   if (tab && tab !== "build") activateTab(tab);
 }).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
@@ -296,4 +337,25 @@ el("btnHistory").addEventListener("click", async () => {
       if (r2.ok) location.reload();
     });
   });
+});
+
+el("btnReload").addEventListener("click", async () => {
+  const r = await api("/api/reload", { method: "POST" });
+  if (r.ok) { el("buildLine").textContent = r.title; location.reload(); }
+});
+
+el("btnBases").addEventListener("click", async () => {
+  el("btnBases").textContent = "собираю…";
+  const r = await api("/api/rebuild", { method: "POST" });
+  el("btnBases").textContent = "базы";
+  alert(r.ok ? `баз: ${r.bases}, камней: ${r.gems}` : (r.error || "не вышло"));
+});
+
+el("btnLogClose").addEventListener("click", () => el("dlgLog").close());
+
+el("btnLog").addEventListener("click", async () => {
+  el("logText").textContent = "читаю…";
+  el("dlgLog").showModal();
+  const r = await api("/api/log");
+  el("logText").textContent = r.text || "пусто";
 });
