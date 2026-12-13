@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>PoE2Pawn</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">♟</div>
+    <div>
+      <div class="title">PoE2Pawn</div>
+      <div class="sub" id="buildLine">Билд загружается…</div>
+    </div>
+  </div>
+  <nav id="tabs">
+    <button data-tab="build" class="active">БИЛД</button>
+    <button data-tab="analysis">РАЗБОР</button>
+    <button data-tab="plan">ПЛАН ЗАКУПКИ</button>
+    <button data-tab="item">ПРЕДМЕТ</button>
+  </nav>
+</header>
+
+<main>
+  <section id="tab-build" class="tab active">
+    <div id="buildStats" class="grid"></div>
+    <h2>ЧТО НЕ ТАК</h2>
+    <div id="problems" class="list"></div>
+  </section>
+
+  <section id="tab-analysis" class="tab">
+    <div class="two">
+      <div><h2>ПОЧЕМУ УМИРАЮ</h2><div id="survival" class="list"></div></div>
+      <div><h2>ПОЧЕМУ НЕТ УРОНА</h2><div id="damage" class="list"></div></div>
+    </div>
+  </section>
+
+  <section id="tab-plan" class="tab">
+    <h2>ЧТО КУПИТЬ</h2>
+    <div id="plan" class="list"></div>
+  </section>
+
+  <section id="tab-item" class="tab">
+    <h2>ПРОВЕРКА ПРЕДМЕТА</h2>
+    <textarea id="itemText" placeholder="Вставь предмет из буфера (Ctrl+C в игре) — или нажми «Прочитать буфер»"></textarea>
+    <div class="row">
+      <button id="btnPaste" class="primary">Прочитать буфер</button>
+      <button id="btnCheck">Проверить</button>
+      <span id="itemStatus" class="muted"></span>
+    </div>
+    <div id="itemResult"></div>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>
