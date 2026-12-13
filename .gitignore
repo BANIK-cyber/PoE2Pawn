@@ -1,0 +1,10 @@
+﻿__pycache__/
+*.pyc
+.pytest_cache/
+data/*.log
+data/*.log.1
+data/prices.json
+data/applied.json
+data/builds/
+data/custom-build.xml
+*.tmp

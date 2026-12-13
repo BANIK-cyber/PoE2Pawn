@@ -1,0 +1,323 @@
+"""PoE2Pawn — Python-ядро (этап переноса).
+
+Сейчас реализован только парсер предметов; остальные эндпоинты появятся
+по мере переноса модулей из lib/*.ps1. Сверка с PowerShell-ядром
+делается тестом tools/diff/diff_item.py.
+"""
+import json
+import os
+from fastapi import FastAPI
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
+
+from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
+               pob as pobmod, dev as devmod, compare as comparemod, importcodes,
+               trade as trademod, history as historymod, baserebuild)
+
+app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _build_path():
+    cfg_path = os.path.join(ROOT, "config.json")
+    if not os.path.exists(cfg_path):
+        return None
+    with open(cfg_path, encoding="utf-8-sig") as f:
+        cfg = json.load(f)
+    return cfg.get("buildPath")
+
+
+def _load_build():
+    path = _build_path()
+    if not path or not os.path.exists(path):
+        return None
+    return buildmod.load_build(path)
+
+
+def _load_cfg():
+    cfg_path = os.path.join(ROOT, "config.json")
+    if not os.path.exists(cfg_path):
+        return {}
+    with open(cfg_path, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+class ItemRequest(BaseModel):
+    text: str
+
+
+class RefRequest(BaseModel):
+    code: str | None = None
+    path: str | None = None
+
+
+class PriceRow(BaseModel):
+    key: str
+    cat: str
+    stats: list[dict] = []
+
+
+class PricesRequest(BaseModel):
+    rows: list[PriceRow]
+
+
+class OverlayRequest(BaseModel):
+    verdict: str = "maybe"
+    label: str = ""
+    name: str = ""
+    reasons: list[str] = []
+    seconds: int = 9
+
+
+class ImportRequest(BaseModel):
+    code: str | None = None
+    path: str | None = None
+
+
+class SwitchRequest(BaseModel):
+    path: str
+
+
+@app.get("/api/status")
+def status():
+    return {"ok": True, "engine": "python", "parser": "ported"}
+
+
+@app.post("/api/item")
+def item(req: ItemRequest):
+    if not parser.is_item_text(req.text):
+        return {"ok": False, "error": "это не предмет"}
+    parsed = parser.parse_item(req.text)
+    result = None
+    b = _load_build()
+    if b:
+        result = buildmod.compare_item(b, parsed)
+    return {"ok": True, "item": parsed, "result": result}
+
+
+@app.get("/api/build")
+def get_build():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    slots = [
+        {"slot": k, "name": v["name"], "base": v["base"], "rarity": v["rarity"]}
+        for k, v in b["slots"].items()
+    ]
+    return {
+        "ok": True,
+        "class": b["class"],
+        "ascendancy": b["ascendancy"],
+        "level": b["level"],
+        "mainSkill": b["mainSkill"],
+        "mainGemLevel": b["mainGemLevel"],
+        "supports": b["supportCount"],
+        "hasTrigger": b["hasTrigger"],
+        "triggerSources": b["triggerSources"],
+        "stats": b["stats"],
+        "slots": slots,
+    }
+
+
+@app.get("/api/advice")
+def get_advice():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    a = advicemod.build_advice(b)
+    return {"ok": True, **a}
+
+
+@app.get("/api/plan")
+def get_plan():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    a = advicemod.build_advice(b)
+    plan = advicemod.purchase_plan(a, b)
+    return {"ok": True, "plan": plan}
+
+
+@app.get("/api/analyze")
+def get_analyze():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        base = pobmod.get_base(b["path"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    an = combatmod.build_analysis(b, base, cfg=_load_cfg())
+    return {"ok": True, **an}
+
+
+@app.get("/api/dev")
+def get_dev():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        base = pobmod.get_base(b["path"])
+        rows = devmod.measure(b, base, b["path"])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    return {"ok": True, "rows": rows}
+
+
+@app.get("/api/tree")
+def get_tree():
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        with open(b["path"], encoding="utf-8-sig") as f:
+            xml = f.read()
+        nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"PoB: {e}"}
+    return {"ok": True, "nodes": nodes}
+
+
+@app.post("/api/ref")
+def post_ref(req: RefRequest):
+    mine = _load_build()
+    if not mine:
+        return {"ok": False, "error": "текущий билд не загружен"}
+    ref_xml = None
+    if req.path and os.path.exists(req.path):
+        with open(req.path, encoding="utf-8-sig") as f:
+            ref_xml = f.read()
+    elif req.code:
+        ref_xml = importcodes.decode_pob_code(req.code)
+    if not ref_xml:
+        return {"ok": False, "error": "не разобрал код или путь"}
+
+    import hashlib
+    import tempfile
+    digest = hashlib.sha1(ref_xml.encode("utf-8")).hexdigest()[:12]
+    ref_path = os.path.join(ROOT, "data", "builds", f"ref-{digest}.xml")
+    os.makedirs(os.path.dirname(ref_path), exist_ok=True)
+    with open(ref_path, "w", encoding="utf-8") as f:
+        f.write(ref_xml)
+
+    ref_build = buildmod.load_build(ref_path)
+    mine_pob = pobmod.get_base(mine["path"])
+    ref_pob = pobmod.get_base(ref_path)
+    rows = comparemod.compare_builds(mine, ref_build, mine_pob, ref_pob)
+    return {
+        "ok": True,
+        "ref": {"class": ref_build["class"], "ascendancy": ref_build["ascendancy"],
+                "level": ref_build["level"]},
+        "rows": rows,
+    }
+
+
+@app.post("/api/prices")
+def post_prices(req: PricesRequest):
+    cache = trademod.load_prices()
+    out = {}
+    fetched = False
+    for row in req.rows:
+        if row.key in cache:
+            out[row.key] = cache[row.key]
+            continue
+        q = trademod.build_query({"cat": row.cat, "stats": row.stats})
+        if not q:
+            continue
+        try:
+            out[row.key] = trademod.price_for_query(q)
+            cache[row.key] = out[row.key]
+            fetched = True
+        except Exception as e:  # noqa: BLE001
+            out[row.key] = {"text": "ошибка", "amount": "", "currency": "", "error": str(e)}
+    if fetched:
+        trademod.save_prices()
+    return {"ok": True, "prices": out}
+
+
+UI_DIR = os.path.join(ROOT, "ui-web")
+
+
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(UI_DIR, "index.html"), media_type="text/html; charset=utf-8")
+
+
+@app.get("/app.js")
+def app_js():
+    return FileResponse(os.path.join(UI_DIR, "app.js"), media_type="application/javascript; charset=utf-8")
+
+
+@app.get("/styles.css")
+def styles():
+    return FileResponse(os.path.join(UI_DIR, "styles.css"), media_type="text/css; charset=utf-8")
+
+
+@app.get("/assets/currency/{name}")
+def currency_icon(name: str):
+    safe = os.path.basename(name)
+    if not safe.endswith(".png"):
+        return JSONResponse({"ok": False}, status_code=404)
+    path = os.path.join(ROOT, "assets", "currency", safe)
+    if not os.path.exists(path):
+        return JSONResponse({"ok": False}, status_code=404)
+    return FileResponse(path, media_type="image/png")
+
+
+@app.post("/api/overlay")
+def post_overlay(req: OverlayRequest):
+    import subprocess
+    import sys
+    cfg = _load_cfg()
+    pos = {}
+    if cfg.get("overlayX") is not None and cfg.get("overlayY") is not None:
+        pos = {"x": cfg["overlayX"], "y": cfg["overlayY"]}
+    payload = {
+        "verdict": req.verdict, "label": req.label, "name": req.name,
+        "reasons": req.reasons, "seconds": req.seconds, "position": pos,
+    }
+    try:
+        subprocess.Popen([sys.executable, "-m", "corepy.overlay_app", json.dumps(payload, ensure_ascii=False)],
+                         cwd=ROOT, creationflags=0x08000000)
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+    return {"ok": True}
+
+
+@app.post("/api/import")
+def post_import(req: ImportRequest):
+    return historymod.import_build(code=req.code, path=req.path)
+
+
+@app.get("/api/history")
+def get_history():
+    return {"ok": True, "items": historymod.read_history()}
+
+
+@app.post("/api/switch")
+def post_switch(req: SwitchRequest):
+    res = historymod.switch_build(req.path)
+    if res.get("ok"):
+        pobmod._cache.clear()
+    return res
+
+
+@app.post("/api/rebuild")
+def post_rebuild():
+    try:
+        counts = baserebuild.rebuild_all()
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+    parser._db_cache = None
+    devmod._gems = None
+    return {"ok": True, **counts}
+
+
+@app.post("/api/is-item")
+def is_item(req: ItemRequest):
+    return {
+        "ok": True,
+        "isItem": parser.is_item_text(req.text),
+        "isRussian": parser.is_russian_item(req.text),
+    }

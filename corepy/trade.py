@@ -1,0 +1,151 @@
+"""Порт Trade.ps1 + TradePrice.ps1: запросы к официальному трейду."""
+import json
+import os
+import time
+from datetime import datetime, timedelta
+
+import requests
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STATS_PATH = os.path.join(ROOT, "data", "trade-stats.json")
+PRICES_PATH = os.path.join(ROOT, "data", "prices.json")
+PRICES_TTL_MIN = 60
+LEAGUE = "Conquerors of Wraeclast"
+UA = "PoE2Pawn/1.0 (personal build advisor)"
+BASE = "https://www.pathofexile.com/api/trade2"
+
+_stats = None
+_prices = None
+_prices_saved = None
+
+
+def load_prices():
+    """Кэш цен с диска: {key: {text, amount, currency}}, живёт час."""
+    global _prices, _prices_saved
+    if _prices is not None:
+        return _prices
+    _prices = {}
+    if os.path.exists(PRICES_PATH):
+        try:
+            with open(PRICES_PATH, encoding="utf-8") as f:
+                data = json.load(f)
+            saved = datetime.fromisoformat(data.get("savedAt"))
+            if datetime.now() - saved < timedelta(minutes=PRICES_TTL_MIN):
+                _prices = data.get("prices") or {}
+                _prices_saved = saved
+        except Exception:  # noqa: BLE001
+            _prices = {}
+    return _prices
+
+
+def save_prices():
+    global _prices_saved
+    if _prices is None:
+        return
+    os.makedirs(os.path.dirname(PRICES_PATH), exist_ok=True)
+    _prices_saved = datetime.now()
+    with open(PRICES_PATH, "w", encoding="utf-8") as f:
+        json.dump({"savedAt": _prices_saved.isoformat(), "prices": _prices}, f, ensure_ascii=False)
+
+
+def stats_map():
+    global _stats
+    if _stats is None:
+        with open(STATS_PATH, encoding="utf-8-sig") as f:
+            data = json.load(f)
+        _stats = data.get("stats", {})
+    return _stats
+
+
+def build_query(row, status="any"):
+    """row = {cat, stats:[{text,min}]} → JSON-строка запроса трейда."""
+    smap = stats_map()
+    filters = []
+    for s in row.get("stats") or []:
+        sid = smap.get(s.get("text"))
+        if not sid:
+            continue
+        filters.append({"id": sid, "value": {"min": int(s.get("min") or 0)}, "disabled": False})
+    if not filters or not row.get("cat"):
+        return None
+    query = {
+        "query": {
+            "status": {"option": status},
+            "stats": [{"type": "and", "filters": filters}],
+            "filters": {"type_filters": {"filters": {"category": {"option": row["cat"]}}}},
+        },
+        "sort": {"price": "asc"},
+    }
+    return json.dumps(query, separators=(",", ":"))
+
+
+def _request(method, url, body=None):
+    for attempt in range(3):
+        try:
+            if method == "POST":
+                r = requests.post(url, data=body, headers={"Content-Type": "application/json", "User-Agent": UA}, timeout=30)
+            else:
+                r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
+            if r.status_code == 429 and attempt < 2:
+                wait = int(r.headers.get("Retry-After") or (30 + attempt * 30))
+                time.sleep(min(wait, 600))
+                continue
+            r.raise_for_status()
+            return r.json()
+        except Exception:  # noqa: BLE001
+            if attempt == 2:
+                raise
+            time.sleep(5)
+    return None
+
+
+def price_for_query(query_json, league=LEAGUE):
+    league_enc = requests.utils.quote(league)
+    search = _request("POST", f"{BASE}/search/{league_enc}", query_json)
+    if not search or not search.get("id") or not search.get("result"):
+        return {"text": "нет предложений", "amount": "", "currency": "", "count": 0}
+
+    ids = ",".join(search["result"][:10])
+    time.sleep(2)
+    fetch = _request("GET", f"{BASE}/fetch/{ids}?query={search['id']}")
+    if not fetch:
+        return {"text": "цена скрыта", "amount": "", "currency": "", "count": 0}
+
+    prices = []
+    for item in fetch.get("result") or []:
+        st = item.get("listing") or {}
+        pr = st.get("price") or {}
+        if pr.get("amount") is not None and pr.get("currency"):
+            account = (st.get("account") or {})
+            prices.append({
+                "amount": float(pr["amount"]),
+                "currency": str(pr["currency"]),
+                "online": bool(account.get("online")),
+            })
+    if not prices:
+        return {"text": "цена скрыта", "amount": "", "currency": "", "count": 0}
+
+    cur = max({c: sum(1 for p in prices if p["currency"] == c) for c in {p["currency"] for p in prices}}.items(),
+              key=lambda kv: kv[1])[0]
+    same = sorted([p for p in prices if p["currency"] == cur], key=lambda p: p["amount"])
+    med = same[len(same) // 2]["amount"]
+    mn = same[0]["amount"]
+    online = [p for p in same if p["online"]]
+    online_med = online[(len(online) - 1) // 2]["amount"] if online else None
+
+    ratio = (med / mn) if mn > 0 else 1
+    if online_med is not None:
+        main_text = f"{online_med:.0f}"
+    elif ratio >= 3:
+        main_text = f"от {mn:.0f}"
+    elif mn == med:
+        main_text = f"{med:.0f}"
+    else:
+        main_text = f"{mn:.0f}–{med:.0f}"
+
+    second = ""
+    if online_med is not None and mn <= online_med * 0.75:
+        second = f"{mn:.0f}"
+
+    return {"text": f"{main_text} {cur}", "amount": main_text, "amount2": second,
+            "currency": cur, "count": len(prices)}
