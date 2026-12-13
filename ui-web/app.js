@@ -56,12 +56,18 @@ async function loadPlan() {
   renderPlan();
 }
 
+function priceBadge(p) {
+  const cur = (p.currency || "").toLowerCase();
+  const img = cur ? `<img src="/assets/currency/${cur}.png" alt="${esc(cur)}" onerror="this.style.display='none'">` : "";
+  return `<span class="price">${img}${esc(p.amount || p.text || "")}</span>`;
+}
+
 function renderPlan() {
   const rows = window.__planRows || [];
   const prices = window.__planPrices || {};
   el("plan").innerHTML = rows.map((p, i) => {
     const key = `${p.slot}|${p.target}`;
-    const price = prices[key] ? `<span class="price">${esc(prices[key].text)}</span>` : "";
+    const price = prices[key] ? priceBadge(prices[key]) : "";
     return `<div class="row-item">
       <div class="head"><span class="t">${i + 1}. ${esc(p.slot)}</span>
         <span class="val">${esc(p.effect)} ${price}</span></div>
@@ -167,7 +173,7 @@ function renderDev() {
   const prices = window.__devPrices || {};
   el("dev").innerHTML = rows.map((x, i) => {
     const key = `dev|${x.label}`;
-    const price = prices[key] ? `<span class="price">${esc(prices[key].text)}</span>` : "";
+    const price = prices[key] ? priceBadge(prices[key]) : "";
     const sev = x.dps >= 5 ? "ok" : x.dps > 0 ? "mid" : "high";
     const sign = x.dps >= 0 ? "+" : "";
     return `<div class="row-item ${sev}">
@@ -191,6 +197,25 @@ async function loadTree() {
 el("btnPlanPrices").addEventListener("click", () => loadPrices("plan"));
 el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
 el("btnTree").addEventListener("click", loadTree);
+
+el("btnRef").addEventListener("click", async () => {
+  const code = el("refText").value.trim();
+  if (!code) { el("refStatus").textContent = "вставь код эталона"; return; }
+  el("refStatus").textContent = "считаю эталон через PoB…";
+  el("refResult").innerHTML = "";
+  const r = await api("/api/ref", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code })
+  });
+  if (!r.ok) { el("refStatus").textContent = r.error || "не получилось"; return; }
+  el("refStatus").textContent = `эталон: ${r.ref.class} · ${r.ref.ascendancy} · ${r.ref.level} ур.`;
+  el("refResult").innerHTML = r.rows.map(x => `<div class="row-item ${x.better === "b" ? "high" : x.better === "a" ? "ok" : ""}">
+    <div class="head"><span class="t">${esc(x.t)}</span>
+      <span class="val">${esc(x.a)} <span class="muted">→</span> ${esc(x.b)}</span></div>
+    ${x.note ? `<div class="d">${esc(x.note)}</div>` : ""}
+  </div>`).join("");
+});
 
 el("btnPaste").addEventListener("click", async () => {
   try {

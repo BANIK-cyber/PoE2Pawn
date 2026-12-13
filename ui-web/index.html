@@ -19,6 +19,7 @@
     <button data-tab="analysis">РАЗБОР</button>
     <button data-tab="dev">РАЗВИТИЕ</button>
     <button data-tab="plan">ПЛАН ЗАКУПКИ</button>
+    <button data-tab="ref">ЭТАЛОН</button>
     <button data-tab="item">ПРЕДМЕТ</button>
   </nav>
 </header>
@@ -67,6 +68,16 @@
       <span id="itemStatus" class="muted"></span>
     </div>
     <div id="itemResult"></div>
+  </section>
+
+  <section id="tab-ref" class="tab">
+    <h2>СРАВНЕНИЕ С ЭТАЛОНОМ</h2>
+    <textarea id="refText" placeholder="Вставь PoB-код эталонного билда (eJ...)" style="min-height:140px"></textarea>
+    <div class="row">
+      <button id="btnRef" class="primary">Сравнить</button>
+      <span id="refStatus" class="muted"></span>
+    </div>
+    <div id="refResult" class="list"></div>
   </section>
 </main>
 

@@ -92,6 +92,16 @@ while ($listener.IsListening) {
     $path = $req.Url.AbsolutePath.TrimEnd('/').ToLower()
     if (-not $path) { $path = "/" }
     try {
+        # картинки валют: /assets/currency/divine.png
+        if ($path -like "/assets/currency/*") {
+            $name = $req.Url.AbsolutePath.Split('/')[-1]
+            if ($name -match '^[a-z0-9\-]+\.png$') {
+                Send-Static $res (Join-Path $Root ("assets\currency\" + $name)) "image/png"
+                continue
+            }
+            Write-Json $res @{ ok = $false } 404
+            continue
+        }
         switch ($path) {
             "/api/status" {
                 Write-Json $res ([pscustomobject]@{
@@ -173,6 +183,41 @@ while ($listener.IsListening) {
                 }
                 Write-Json $res ([pscustomobject]@{
                     ok = $true; item = $item; result = $result; pob = $pob
+                })
+            }
+            "/api/ref" {
+                if ($req.HttpMethod -ne "POST") { Write-Json $res @{ ok = $false } 405; break }
+                $body = (New-Object System.IO.StreamReader($req.InputStream, [System.Text.Encoding]::UTF8)).ReadToEnd()
+                $payload = $body | ConvertFrom-Json
+                $mine = Get-BuildSafe
+                if (-not $mine) { Write-Json $res @{ ok = $false; error = "текущий билд не загружен" } 400; break }
+
+                $refXml = $null
+                if ($payload.path -and (Test-Path $payload.path)) {
+                    $refXml = [System.IO.File]::ReadAllText($payload.path, [System.Text.Encoding]::UTF8)
+                } elseif ($payload.code) {
+                    $conv = ConvertFrom-PobCode -Code ([string]$payload.code)
+                    if ($conv -and $conv.xml) { $refXml = $conv.xml }
+                }
+                if (-not $refXml) { Write-Json $res @{ ok = $false; error = "не разобрал код или путь" } 400; break }
+
+                $dir = Join-Path $Root "data\builds"
+                if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+                $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes($refXml)
+                $sha = [System.Security.Cryptography.SHA1]::Create()
+                $hash = ([BitConverter]::ToString($sha.ComputeHash($bytes)) -replace '-', '').Substring(0, 12).ToLower()
+                $refPath = Join-Path $dir "ref-$hash.xml"
+                [System.IO.File]::WriteAllText($refPath, $refXml, (New-Object System.Text.UTF8Encoding($false)))
+
+                $refBuild = Load-Build -XmlPath $refPath -BasesPath $basesPath
+                $minePob = Get-BasePob
+                $refRaw = Invoke-PobWorker -BuildPath $refPath -ItemText "" -PobSlots @() -TimeoutMs 60000
+                $refPob = if ($refRaw -and $refRaw.ok) { $refRaw.base } else { $null }
+                $rows = Compare-Builds -Mine $mine -Ref $refBuild -MinePob $minePob -RefPob $refPob
+                Write-Json $res ([pscustomobject]@{
+                    ok = $true
+                    ref = [pscustomobject]@{ class = $refBuild.class; ascendancy = $refBuild.ascendancy; level = $refBuild.level }
+                    rows = @($rows)
                 })
             }
             "/api/prices" {

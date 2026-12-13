@@ -127,4 +127,11 @@ button.primary:hover { background: #251e13; }
   color: var(--gold);
   font-size: 12px;
   background: #1a1610;
+  vertical-align: middle;
+}
+
+.price img {
+  width: 15px; height: 15px;
+  vertical-align: -3px;
+  margin-right: 5px;
 }
