@@ -1,0 +1,7 @@
+﻿# временное и генерируемое
+data/*.log
+data/*.log.1
+data/prices.json
+data/applied.json
+data/builds/
+*.tmp
