@@ -282,6 +282,7 @@ el("btnPaste").addEventListener("click", async () => {
 
 loadBuild().then(() => {
   refreshApplied();
+  refreshOverlayButtons();
   const tab = location.hash.slice(1);
   if (tab && tab !== "build") activateTab(tab);
 }).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
@@ -342,6 +343,33 @@ el("btnHistory").addEventListener("click", async () => {
 el("btnReload").addEventListener("click", async () => {
   const r = await api("/api/reload", { method: "POST" });
   if (r.ok) { el("buildLine").textContent = r.title; location.reload(); }
+});
+
+async function refreshOverlayButtons() {
+  const r = await api("/api/overlay/settings");
+  if (!r.ok) return;
+  el("btnOverlay").textContent = r.overlayEnabled ? "оверлей: вкл" : "оверлей: выкл";
+  el("btnLock").textContent = r.overlayLocked ? "закреплён" : "перетаскивается";
+}
+
+el("btnOverlay").addEventListener("click", async () => {
+  const cur = (await api("/api/overlay/settings")).overlayEnabled;
+  await api("/api/overlay/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ enabled: !cur })
+  });
+  refreshOverlayButtons();
+});
+
+el("btnLock").addEventListener("click", async () => {
+  const cur = (await api("/api/overlay/settings")).overlayLocked;
+  await api("/api/overlay/settings", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ locked: !cur })
+  });
+  refreshOverlayButtons();
 });
 
 el("btnBases").addEventListener("click", async () => {
