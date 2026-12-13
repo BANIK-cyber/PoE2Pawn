@@ -23,6 +23,10 @@ MOD_SHIFT = 0x0004
 MOD_NOREPEAT = 0x4000
 WM_HOTKEY = 0x0312
 
+KEY_D = 0x44
+KEY_O = 0x4F
+KEY_P = 0x50
+
 
 def read_clipboard():
     """Читает текст из буфера (через tkinter — без лишних зависимостей)."""
@@ -60,6 +64,24 @@ def show_overlay(payload):
         pass
 
 
+def _toggle_overlay():
+    from . import overlay
+    settings = overlay.set_enabled(not overlay.get().get("overlayEnabled", True))
+    state = "включён" if settings["overlayEnabled"] else "выключен"
+    show_overlay({"verdict": "maybe", "label": f"ОВЕРЛЕЙ {state.upper()}",
+                  "name": "Ctrl+Shift+O — переключить",
+                  "reasons": [], "seconds": 4, "force": True})
+
+
+def _toggle_lock():
+    from . import overlay
+    settings = overlay.set_locked(not overlay.get().get("overlayLocked", True))
+    state = "закреплён" if settings["overlayLocked"] else "можно тащить мышью"
+    show_overlay({"verdict": "maybe", "label": f"ОВЕРЛЕЙ {state.upper()}",
+                  "name": "Ctrl+Shift+P — закрепить/отпустить",
+                  "reasons": [], "seconds": 4, "force": True})
+
+
 def handle_text(text):
     """Возвращает (verdict, label, name, reasons) для оверлея или None."""
     if not text or "Rarity:" not in text or "--------" not in text:
@@ -86,28 +108,27 @@ def handle_text(text):
 
 
 def main():
-    hotkey = (sys.argv[1] if len(sys.argv) > 1 else "ctrl+shift+d").lower()
-    key = "d"
-    if re.match(r"^[a-z]$", hotkey.split("+")[-1]):
-        key = hotkey.split("+")[-1]
     mods = MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT
-    if "alt" in hotkey:
-        mods |= MOD_ALT
-    if "ctrl" not in hotkey and "control" not in hotkey:
-        mods &= ~MOD_CONTROL
-    if "shift" not in hotkey:
-        mods &= ~MOD_SHIFT
-
-    vk = ord(key.upper())
-    if not ctypes.windll.user32.RegisterHotKey(None, 1, mods, vk):
+    bindings = [(1, KEY_D), (2, KEY_O), (3, KEY_P)]
+    registered = []
+    for hid, vk in bindings:
+        if ctypes.windll.user32.RegisterHotKey(None, hid, mods, vk):
+            registered.append(hid)
+    if 1 not in registered:
         print("не удалось занять горячую клавишу — возможно, она уже занята", flush=True)
         return 1
 
-    print(f"хоткей активен: {hotkey}", flush=True)
+    print("хоткеи: Ctrl+Shift+D предмет · Ctrl+Shift+O оверлей · Ctrl+Shift+P закрепление", flush=True)
     try:
         msg = ctypes.wintypes.MSG()
         while ctypes.windll.user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
             if msg.message == WM_HOTKEY:
+                if msg.wParam == 2:
+                    _toggle_overlay()
+                    continue
+                if msg.wParam == 3:
+                    _toggle_lock()
+                    continue
                 text = read_clipboard()
                 if not text or "Rarity:" not in text or "--------" not in text:
                     show_overlay({"verdict": "maybe", "label": "НЕ ПРЕДМЕТ",
@@ -116,7 +137,8 @@ def main():
                     continue
                 handle_text(text)
     finally:
-        ctypes.windll.user32.UnregisterHotKey(None, 1)
+        for hid in registered:
+            ctypes.windll.user32.UnregisterHotKey(None, hid)
     return 0
 
 

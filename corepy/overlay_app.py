@@ -45,12 +45,19 @@ def main():
         return
     data = json.loads(sys.argv[1])
 
+    from . import overlay
+    settings = overlay.get()
+    if not settings.get("overlayEnabled", True) and not data.get("force"):
+        return
+
     verdict = (data.get("verdict") or "maybe").lower()
     color, light, label = COLORS.get(verdict, COLORS["maybe"])
     name = data.get("name") or ""
     reasons = data.get("reasons") or []
     seconds = int(data.get("seconds") or DEFAULT_SECONDS)
     pos = data.get("position") or {}
+    if settings.get("overlayX") is not None and settings.get("overlayY") is not None:
+        pos = {"x": settings["overlayX"], "y": settings["overlayY"]}
 
     root = tk.Tk()
     root.title("PoE2PawnOverlay")
@@ -83,7 +90,28 @@ def main():
     root.geometry(f"{w}x{h}+{x}+{y}")
 
     root.update_idletasks()
-    make_click_through(root)
+    locked = settings.get("overlayLocked", True)
+    if locked:
+        make_click_through(root)
+    else:
+        # незакреплённый оверлей можно тащить мышью, позиция запоминается
+        def start_move(event):
+            root._dx = event.x_root - root.winfo_x()
+            root._dy = event.y_root - root.winfo_y()
+
+        def on_move(event):
+            root.geometry(f"+{event.x_root - root._dx}+{event.y_root - root._dy}")
+
+        def finish_move(_event):
+            try:
+                overlay.save_position(root.winfo_x(), root.winfo_y())
+            except Exception:  # noqa: BLE001
+                pass
+
+        for w in (root, frame):
+            w.bind("<Button-1>", start_move)
+            w.bind("<B1-Motion>", on_move)
+            w.bind("<ButtonRelease-1>", finish_move)
     root.after(seconds * 1000, root.destroy)
     root.mainloop()
 

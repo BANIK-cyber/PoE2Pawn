@@ -13,7 +13,8 @@ from pydantic import BaseModel
 from . import paths
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
-               trade as trademod, history as historymod, baserebuild, applied as appliedmod)
+               trade as trademod, history as historymod, baserebuild, applied as appliedmod,
+               overlay as overlaymod)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -404,9 +405,12 @@ def post_overlay(req: OverlayRequest):
     import subprocess
     import sys
     cfg = _load_cfg()
+    settings = overlaymod.get()
+    if not settings.get("overlayEnabled", True):
+        return {"ok": True, "skipped": "оверлей выключен"}
     pos = {}
-    if cfg.get("overlayX") is not None and cfg.get("overlayY") is not None:
-        pos = {"x": cfg["overlayX"], "y": cfg["overlayY"]}
+    if settings.get("overlayX") is not None and settings.get("overlayY") is not None:
+        pos = {"x": settings["overlayX"], "y": settings["overlayY"]}
     payload = {
         "verdict": req.verdict, "label": req.label, "name": req.name,
         "reasons": req.reasons, "seconds": req.seconds, "position": pos,
@@ -424,6 +428,25 @@ def post_overlay(req: OverlayRequest):
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)}
     return {"ok": True}
+
+
+class OverlaySettings(BaseModel):
+    enabled: bool | None = None
+    locked: bool | None = None
+
+
+@app.get("/api/overlay/settings")
+def get_overlay_settings():
+    return {"ok": True, **overlaymod.get()}
+
+
+@app.post("/api/overlay/settings")
+def set_overlay_settings(req: OverlaySettings):
+    if req.enabled is not None:
+        overlaymod.set_enabled(req.enabled)
+    if req.locked is not None:
+        overlaymod.set_locked(req.locked)
+    return {"ok": True, **overlaymod.get()}
 
 
 @app.post("/api/import")
