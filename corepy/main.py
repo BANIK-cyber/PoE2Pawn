@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
+from . import paths
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
                trade as trademod, history as historymod, baserebuild)
@@ -17,10 +18,11 @@ from . import (parser, build as buildmod, advice as advicemod, combat as combatm
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UI_DIR = os.path.join(ROOT, "ui-web")
 
 
 def _build_path():
-    cfg_path = os.path.join(ROOT, "config.json")
+    cfg_path = paths.config_path()
     if not os.path.exists(cfg_path):
         return None
     with open(cfg_path, encoding="utf-8-sig") as f:
@@ -36,7 +38,7 @@ def _load_build():
 
 
 def _load_cfg():
-    cfg_path = os.path.join(ROOT, "config.json")
+    cfg_path = paths.config_path()
     if not os.path.exists(cfg_path):
         return {}
     with open(cfg_path, encoding="utf-8-sig") as f:
@@ -82,6 +84,55 @@ class SwitchRequest(BaseModel):
 @app.get("/api/status")
 def status():
     return {"ok": True, "engine": "python", "parser": "ported"}
+
+
+@app.get("/api/debug-paths")
+def debug_paths():
+    info = {
+        "frozen": paths.FROZEN,
+        "bundle": paths.BUNDLE,
+        "writable": paths.WRITABLE,
+        "pawn_tmp_env": os.environ.get("PAWN_TMP"),
+        "temp_env": {k: os.environ.get(k) for k in ("TEMP", "TMP", "TMPDIR")},
+    }
+    probes = {}
+    candidates = [
+        os.environ.get("PAWN_TMP"),
+        os.path.join(paths.WRITABLE, "tmp"),
+        os.environ.get("TEMP"),
+        os.path.join(paths.BUNDLE, "tmp"),
+        os.getcwd(),
+    ]
+    for cand in candidates:
+        if not cand:
+            continue
+        try:
+            os.makedirs(cand, exist_ok=True)
+            test = os.path.join(cand, "probe.txt")
+            with open(test, "w", encoding="utf-8") as f:
+                f.write("ok")
+            os.remove(test)
+            probes[cand] = "ok"
+        except Exception as e:  # noqa: BLE001
+            probes[cand] = f"{type(e).__name__}: {e}"
+    info["probes"] = probes
+    probe_dir = os.path.join(paths.WRITABLE, "tmp")
+    try:
+        os.makedirs(probe_dir, exist_ok=True)
+        test = os.path.join(probe_dir, "probe.txt")
+        with open(test, "w", encoding="utf-8") as f:
+            f.write("ok")
+        info["write_ok"] = True
+        info["exists"] = os.path.exists(test)
+        os.remove(test)
+    except Exception as e:  # noqa: BLE001
+        info["write_ok"] = False
+        info["write_error"] = str(e)
+    try:
+        info["tmp_listing"] = os.listdir(probe_dir)[:5]
+    except Exception as e:  # noqa: BLE001
+        info["tmp_listing_error"] = str(e)
+    return info
 
 
 @app.post("/api/item")
@@ -196,7 +247,7 @@ def post_ref(req: RefRequest):
     import hashlib
     import tempfile
     digest = hashlib.sha1(ref_xml.encode("utf-8")).hexdigest()[:12]
-    ref_path = os.path.join(ROOT, "data", "builds", f"ref-{digest}.xml")
+    ref_path = os.path.join(paths.builds_dir(), f"ref-{digest}.xml")
     os.makedirs(os.path.dirname(ref_path), exist_ok=True)
     with open(ref_path, "w", encoding="utf-8") as f:
         f.write(ref_xml)
@@ -236,22 +287,19 @@ def post_prices(req: PricesRequest):
     return {"ok": True, "prices": out}
 
 
-UI_DIR = os.path.join(ROOT, "ui-web")
-
-
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(UI_DIR, "index.html"), media_type="text/html; charset=utf-8")
+    return FileResponse(paths.ui_file("index.html"), media_type="text/html; charset=utf-8")
 
 
 @app.get("/app.js")
 def app_js():
-    return FileResponse(os.path.join(UI_DIR, "app.js"), media_type="application/javascript; charset=utf-8")
+    return FileResponse(paths.ui_file("app.js"), media_type="application/javascript; charset=utf-8")
 
 
 @app.get("/styles.css")
 def styles():
-    return FileResponse(os.path.join(UI_DIR, "styles.css"), media_type="text/css; charset=utf-8")
+    return FileResponse(paths.ui_file("styles.css"), media_type="text/css; charset=utf-8")
 
 
 @app.get("/assets/currency/{name}")
@@ -259,7 +307,7 @@ def currency_icon(name: str):
     safe = os.path.basename(name)
     if not safe.endswith(".png"):
         return JSONResponse({"ok": False}, status_code=404)
-    path = os.path.join(ROOT, "assets", "currency", safe)
+    path = paths.asset("currency", safe)
     if not os.path.exists(path):
         return JSONResponse({"ok": False}, status_code=404)
     return FileResponse(path, media_type="image/png")
@@ -278,8 +326,15 @@ def post_overlay(req: OverlayRequest):
         "reasons": req.reasons, "seconds": req.seconds, "position": pos,
     }
     try:
-        subprocess.Popen([sys.executable, "-m", "corepy.overlay_app", json.dumps(payload, ensure_ascii=False)],
-                         cwd=ROOT, creationflags=0x08000000)
+        arg = json.dumps(payload, ensure_ascii=False)
+        if paths.FROZEN:
+            # в собранном .exe запускаем сами себя с флагом
+            cmd = [sys.executable, "--overlay", arg]
+            cwd = paths.WRITABLE
+        else:
+            cmd = [sys.executable, "-m", "corepy.overlay_app", arg]
+            cwd = ROOT
+        subprocess.Popen(cmd, cwd=cwd, creationflags=0x08000000)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)}
     return {"ok": True}

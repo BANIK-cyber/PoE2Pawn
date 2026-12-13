@@ -1,8 +1,23 @@
-import ctypes, os, sys, json, time
+import ctypes, os, sys, json, time, tempfile, uuid
 import xml.etree.ElementTree as ET
 
 POB = os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
 DLL = os.path.join(POB, "lua51.dll")
+
+def _tmpdir():
+    """Каталог для временных файлов: сначала PAWN_TMP, потом системный."""
+    d = os.environ.get("PAWN_TMP")
+    if d:
+        try:
+            os.makedirs(d, exist_ok=True)
+            probe = os.path.join(d, "wtest.tmp")
+            with open(probe, "wb") as f:
+                f.write(b"ok")
+            os.remove(probe)
+            return d
+        except Exception:
+            pass
+    return tempfile.gettempdir()
 
 lua = ctypes.CDLL(DLL)
 lua.luaL_newstate.restype = ctypes.c_void_p
@@ -47,7 +62,7 @@ run_file(os.path.join(POB, "HeadlessWrapper.lua"), "wrapper")
 
 def calc(xml_text):
     """Загружает билд в PoB и возвращает его выходные значения."""
-    path = os.path.join(os.environ.get("TEMP", "."), "pawn_build.xml")
+    path = os.path.join(_tmpdir(), f"pawn_build_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(xml_text)
     xp = path.replace("\\", "/")
@@ -82,11 +97,11 @@ def calc(xml_text):
 
 def calc_and_capture(xml_text, want_groups=False):
     """То же, но перехватывает PAWN| строки из stdout через файл."""
-    path = os.path.join(os.environ.get("TEMP", "."), "pawn_build.xml")
+    path = os.path.join(_tmpdir(), f"pawn_build_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(xml_text)
     xp = path.replace("\\", "/")
-    outp = os.path.join(os.environ.get("TEMP", "."), "pawn_out.txt").replace("\\", "/")
+    outp = os.path.join(_tmpdir(), f"pawn_out_{uuid.uuid4().hex}.txt").replace("\\", "/")
     groups_lua = '''
         local groups = {}
         local orig = build.mainSocketGroup
@@ -161,7 +176,7 @@ def calc_and_capture(xml_text, want_groups=False):
         w:close()
     ''', "calc")
     data = {}
-    with open(os.path.join(os.environ.get("TEMP", "."), "pawn_out.txt"), "r", encoding="utf-8") as f:
+    with open(outp, "r", encoding="utf-8") as f:
         for line in f:
             if "=" in line:
                 k, v = line.strip().split("=", 1)
@@ -184,11 +199,11 @@ def calc_and_capture(xml_text, want_groups=False):
 
 def calc_tree(xml_text, depth=2, limit=40):
     """Перебирает узлы на границе дерева и возвращает прирост DPS от каждого."""
-    path = os.path.join(os.environ.get("TEMP", "."), "pawn_tree_run.xml")
+    path = os.path.join(_tmpdir(), f"pawn_tree_run_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
         f.write(xml_text)
     xp = path.replace("\\", "/")
-    outp = os.path.join(os.environ.get("TEMP", "."), "pawn_tree_out.txt").replace("\\", "/")
+    outp = os.path.join(_tmpdir(), f"pawn_tree_out_{uuid.uuid4().hex}.txt").replace("\\", "/")
     run(f'''
         local f = assert(io.open([[{xp}]], "rb")); local xml = f:read("*a"); f:close()
         loadBuildFromXML(xml); runCallback("OnFrame")
@@ -332,7 +347,7 @@ def calc_tree(xml_text, depth=2, limit=40):
         w:close()
     ''', "tree")
     rows = []
-    p = os.path.join(os.environ.get("TEMP", "."), "pawn_tree_out.txt")
+    p = outp
     if os.path.exists(p):
         for line in open(p, encoding="utf-8"):
             parts = line.rstrip("\n").split("\t")

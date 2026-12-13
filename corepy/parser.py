@@ -3,14 +3,15 @@ import json
 import os
 import re
 
-BASE_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "bases.json")
+from . import paths
 
 _db_cache = None
 
 
-def load_db(path: str = BASE_DB_PATH) -> dict:
+def load_db(path: str = None) -> dict:
     global _db_cache
     if _db_cache is None:
+        path = path or paths.data_file("bases.json")
         with open(path, encoding="utf-8-sig") as f:
             data = json.load(f)
         _db_cache = data.get("bases", data)

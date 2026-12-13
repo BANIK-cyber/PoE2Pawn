@@ -6,9 +6,7 @@ from datetime import datetime, timedelta
 
 import requests
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATS_PATH = os.path.join(ROOT, "data", "trade-stats.json")
-PRICES_PATH = os.path.join(ROOT, "data", "prices.json")
+from . import paths
 PRICES_TTL_MIN = 60
 LEAGUE = "Conquerors of Wraeclast"
 UA = "PoE2Pawn/1.0 (personal build advisor)"
@@ -25,6 +23,7 @@ def load_prices():
     if _prices is not None:
         return _prices
     _prices = {}
+    PRICES_PATH = paths.data_write("prices.json")
     if os.path.exists(PRICES_PATH):
         try:
             with open(PRICES_PATH, encoding="utf-8") as f:
@@ -42,6 +41,7 @@ def save_prices():
     global _prices_saved
     if _prices is None:
         return
+    PRICES_PATH = paths.data_write("prices.json")
     os.makedirs(os.path.dirname(PRICES_PATH), exist_ok=True)
     _prices_saved = datetime.now()
     with open(PRICES_PATH, "w", encoding="utf-8") as f:
@@ -51,7 +51,7 @@ def save_prices():
 def stats_map():
     global _stats
     if _stats is None:
-        with open(STATS_PATH, encoding="utf-8-sig") as f:
+        with open(paths.data_file("trade-stats.json"), encoding="utf-8-sig") as f:
             data = json.load(f)
         _stats = data.get("stats", {})
     return _stats

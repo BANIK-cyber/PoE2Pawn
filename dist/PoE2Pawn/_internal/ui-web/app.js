@@ -1,0 +1,299 @@
+const api = (path, opts) => fetch(path, opts).then(r => r.json());
+
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function card(k, v, color) {
+  return `<div class="card"><div class="k">${esc(k)}</div><div class="v"${color ? ` style="color:${color}"` : ""}>${esc(v)}</div></div>`;
+}
+
+function rowItem({ t, v, d, sev }) {
+  const col = sev === "high" ? "var(--red)" : sev === "mid" ? "var(--amber)" : sev === "ok" ? "var(--green)" : "var(--green)";
+  return `<div class="row-item ${sev || ""}">
+    <div class="head"><span class="t">${esc(t)}</span><span class="val" style="color:${col}">${esc(v)}</span></div>
+    ${d ? `<div class="d">${esc(d)}</div>` : ""}
+  </div>`;
+}
+
+async function loadBuild() {
+  const [b, a] = await Promise.all([api("/api/build"), api("/api/advice")]);
+  if (!b.ok) { el("buildLine").textContent = "Билд не загружен"; return; }
+  el("buildLine").textContent = `${b.class} · ${b.ascendancy} · ${b.level} ур.`;
+
+  const main = a.problems && a.problems.length ? a.problems : [];
+  const high = main.filter(p => p.severity === "high").length;
+
+  el("buildStats").innerHTML = [
+    card("ЖИЗНЬ", Math.round(a.life)),
+    card("ЭНЕРГОЩИТ", Math.round(a.es)),
+    card("ПУЛ", Math.round(a.pool)),
+    card("EHP", Math.round(a.ehp)),
+    card("ОГОНЬ", Math.round(a.fire) + "%", a.fire >= 75 ? "var(--green)" : "var(--red)"),
+    card("ХОЛОД", Math.round(a.cold) + "%", a.cold >= 75 ? "var(--green)" : "var(--red)"),
+    card("МОЛНИЯ", Math.round(a.light) + "%", a.light >= 75 ? "var(--green)" : "var(--red)"),
+    card("ХАОС", Math.round(a.chaos) + "%"),
+    card("ПРОБЛЕМ", main.length, high ? "var(--red)" : "var(--green)")
+  ].join("");
+
+  el("problems").innerHTML = main.map(p => rowItem({
+    t: p.title, v: p.severity === "high" ? "важно" : "средне",
+    d: p.detail, sev: p.severity
+  })).join("") || `<div class="muted">Проблем не видно</div>`;
+}
+
+async function loadAnalysis() {
+  el("survival").innerHTML = `<div class="muted">Считаю через PoB…</div>`;
+  const r = await api("/api/analyze");
+  if (!r.ok) { el("survival").innerHTML = `<div class="muted">PoB недоступен</div>`; return; }
+  el("survival").innerHTML = r.survival.map(x => rowItem({ t: x.t, v: x.v, d: x.d, sev: x.sev })).join("");
+  el("damage").innerHTML = r.damage.map(x => rowItem({ t: x.t, v: x.v, d: x.d, sev: x.sev })).join("");
+}
+
+async function loadPlan() {
+  const r = await api("/api/plan");
+  if (!r.ok) { el("plan").innerHTML = `<div class="muted">Нет данных</div>`; return; }
+  window.__planRows = r.plan;
+  renderPlan();
+}
+
+function priceBadge(p) {
+  const cur = (p.currency || "").toLowerCase();
+  const img = cur ? `<img src="/assets/currency/${cur}.png" alt="${esc(cur)}" onerror="this.style.display='none'">` : "";
+  return `<span class="price">${img}${esc(p.amount || p.text || "")}</span>`;
+}
+
+function renderPlan() {
+  const rows = window.__planRows || [];
+  const prices = window.__planPrices || {};
+  el("plan").innerHTML = rows.map((p, i) => {
+    const key = `${p.slot}|${p.target}`;
+    const price = prices[key] ? priceBadge(prices[key]) : "";
+    return `<div class="row-item">
+      <div class="head"><span class="t">${i + 1}. ${esc(p.slot)}</span>
+        <span class="val">${esc(p.effect)} ${price}</span></div>
+      <div class="d">${esc(p.target)}</div>
+      <div class="d">${esc(p.why)}</div>
+    </div>`;
+  }).join("");
+}
+
+async function loadPrices(kind) {
+  let payload = [];
+  if (kind === "plan") {
+    payload = (window.__planRows || [])
+      .filter(r => r.cat && r.stats && r.stats.length)
+      .map(r => ({ key: `${r.slot}|${r.target}`, cat: r.cat, stats: r.stats }));
+  } else {
+    payload = (window.__devRows || [])
+      .filter(r => r.stat && r.cat)
+      .map(r => ({ key: `dev|${r.label}`, cat: r.cat, stats: [{ text: r.stat, min: r.min }] }));
+  }
+  if (!payload.length) return;
+  const status = kind === "plan" ? el("planStatus") : el("devStatus");
+  status.textContent = "считаю цены (трейд, до минуты)…";
+  const r = await api("/api/prices", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ rows: payload })
+  });
+  status.textContent = r.ok ? "готово" : "не получилось";
+  if (!r.ok) return;
+  if (kind === "plan") { window.__planPrices = r.prices; renderPlan(); }
+  else { window.__devPrices = r.prices; renderDev(); }
+}
+
+async function checkItem() {
+  const text = el("itemText").value.trim();
+  if (!text) { el("itemStatus").textContent = "вставь текст предмета"; return; }
+  el("itemStatus").textContent = "считаю…";
+  const r = await api("/api/item", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text })
+  });
+  if (!r.ok) { el("itemStatus").textContent = r.error || "не получилось"; el("itemResult").innerHTML = ""; return; }
+  el("itemStatus").textContent = "";
+
+  const it = r.item, res = r.result, pob = r.pob;
+  const verdict = res?.verdict ?? "maybe";
+  const label = verdict === "yes" ? "НУЖЕН" : verdict === "no" ? "НЕ НУЖЕН" : "СОМНИТЕЛЬНО";
+  const reasons = (res?.reasons ?? []).map(x => `<li>${esc(x)}</li>`).join("");
+
+  let pobHtml = "";
+  if (pob) {
+    pobHtml = `<h2>ТОЧНЫЙ РАСЧЁТ PoB</h2><div class="list">
+      ${rowItem({ t: "Урон", v: `${Math.round(pob.base.dps + pob.base.dot)} → ${Math.round(pob.new.dps + pob.new.dot)}`, d: `${pob.dpsPct >= 0 ? "+" : ""}${pob.dpsPct.toFixed(1)}%` })}
+      ${rowItem({ t: "EHP", v: `${Math.round(pob.base.ehp)} → ${Math.round(pob.new.ehp)}`, d: `${pob.ehpPct >= 0 ? "+" : ""}${pob.ehpPct.toFixed(1)}%` })}
+    </div>`;
+  }
+
+  el("itemResult").innerHTML = `
+    <div class="verdict ${verdict}">${label}</div>
+    <div class="muted">${esc(it.name)} · ${esc(it.base)} · слот: ${esc(it.slot)}</div>
+    <ul class="muted">${reasons}</ul>
+    ${pobHtml}`;
+
+  // оверлей поверх игры
+  api("/api/overlay", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      verdict, label,
+      name: it.name,
+      reasons: (res?.reasons ?? []).slice(0, 2),
+      seconds: 9
+    })
+  }).catch(() => { });
+}
+
+el("tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-tab]");
+  if (!btn) return;
+  const tab = btn.dataset.tab;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll(".tab").forEach(s => s.classList.toggle("active", s.id === `tab-${tab}`));
+  location.hash = tab;
+  if (tab === "analysis" && !window.__analysisLoaded) { window.__analysisLoaded = true; loadAnalysis(); }
+  if (tab === "plan" && !window.__planLoaded) { window.__planLoaded = true; loadPlan(); }
+  if (tab === "dev" && !window.__devLoaded) { window.__devLoaded = true; loadDev(); }
+});
+
+function activateTab(tab) {
+  const btn = document.querySelector(`nav button[data-tab="${tab}"]`);
+  if (!btn) return;
+  btn.click();
+}
+
+window.addEventListener("hashchange", () => activateTab(location.hash.slice(1)));
+
+el("btnCheck").addEventListener("click", checkItem);
+
+async function loadDev() {
+  el("dev").innerHTML = `<div class="muted">Считаю варианты через PoB… это до 15 секунд</div>`;
+  const r = await api("/api/dev");
+  if (!r.ok) { el("dev").innerHTML = `<div class="muted">PoB недоступен</div>`; return; }
+  window.__devRows = r.rows;
+  renderDev();
+}
+
+function renderDev() {
+  const all = window.__devRows || [];
+  // как в настольном окне: 2 поддержки + 4 остальных, чтобы список не забивался одним типом
+  const sup = all.filter(r => r.kind === "support").slice(0, 2);
+  const oth = all.filter(r => r.kind !== "support").slice(0, 4);
+  const rows = [...sup, ...oth].sort((a, b) => b.dps - a.dps);
+  const prices = window.__devPrices || {};
+  el("dev").innerHTML = rows.map((x, i) => {
+    const key = `dev|${x.label}`;
+    const price = prices[key] ? priceBadge(prices[key]) : "";
+    const sev = x.dps >= 5 ? "ok" : x.dps > 0 ? "mid" : "high";
+    const sign = x.dps >= 0 ? "+" : "";
+    return `<div class="row-item ${sev}">
+      <div class="head"><span class="t">${i + 1}. ${esc(x.label)}</span>
+        <span class="val" style="color:${x.dps >= 5 ? "var(--green)" : x.dps > 0 ? "var(--amber)" : "var(--red)"}">${sign}${x.dps.toFixed(1)}% урона ${price}</span></div>
+    </div>`;
+  }).join("") || `<div class="muted">нет вариантов</div>`;
+}
+
+async function loadTree() {
+  el("devStatus").textContent = "перебираю узлы (до 10 секунд)…";
+  const r = await api("/api/tree");
+  if (!r.ok) { el("devStatus").textContent = "не получилось"; return; }
+  el("devStatus").textContent = `узлов: ${r.nodes.length}`;
+  el("tree").innerHTML = r.nodes.slice(0, 8).map(x => `<div class="row-item ok">
+    <div class="head"><span class="t">${esc(x.name)}</span>
+      <span class="val">+${x.dps.toFixed(1)}% урона${x.ehp > 0.3 ? ` · +${x.ehp.toFixed(1)}% живучести` : ""}</span></div>
+  </div>`).join("");
+}
+
+el("btnPlanPrices").addEventListener("click", () => loadPrices("plan"));
+el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
+el("btnTree").addEventListener("click", loadTree);
+
+el("btnRef").addEventListener("click", async () => {
+  const code = el("refText").value.trim();
+  if (!code) { el("refStatus").textContent = "вставь код эталона"; return; }
+  el("refStatus").textContent = "считаю эталон через PoB…";
+  el("refResult").innerHTML = "";
+  const r = await api("/api/ref", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code })
+  });
+  if (!r.ok) { el("refStatus").textContent = r.error || "не получилось"; return; }
+  el("refStatus").textContent = `эталон: ${r.ref.class} · ${r.ref.ascendancy} · ${r.ref.level} ур.`;
+  el("refResult").innerHTML = r.rows.map(x => `<div class="row-item ${x.better === "b" ? "high" : x.better === "a" ? "ok" : ""}">
+    <div class="head"><span class="t">${esc(x.t)}</span>
+      <span class="val">${esc(x.a)} <span class="muted">→</span> ${esc(x.b)}</span></div>
+    ${x.note ? `<div class="d">${esc(x.note)}</div>` : ""}
+  </div>`).join("");
+});
+
+el("btnPaste").addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    el("itemText").value = text;
+    el("itemStatus").textContent = "вставлено из буфера";
+    checkItem();
+  } catch {
+    el("itemStatus").textContent = "браузер не дал доступ к буферу — вставь вручную (Ctrl+V)";
+  }
+});
+
+loadBuild().then(() => {
+  const tab = location.hash.slice(1);
+  if (tab && tab !== "build") activateTab(tab);
+}).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
+
+// ---- импорт билда и история ----
+el("btnImport").addEventListener("click", () => {
+  el("importStatus").textContent = "";
+  el("dlgImport").showModal();
+});
+
+el("btnImportCancel").addEventListener("click", () => el("dlgImport").close());
+
+el("btnImportOk").addEventListener("click", async () => {
+  const raw = el("importText").value.trim();
+  if (!raw) { el("importStatus").textContent = "пусто"; return; }
+  el("importStatus").textContent = "разбираю…";
+  const payload = raw.startsWith("http") || /\.xml$/i.test(raw) ? { path: raw } : { code: raw };
+  const r = await api("/api/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok) { el("importStatus").textContent = r.error || "не получилось"; return; }
+  el("importStatus").textContent = "загружено: " + r.title;
+  el("dlgImport").close();
+  window.__analysisLoaded = false;
+  window.__planLoaded = false;
+  window.__devLoaded = false;
+  location.reload();
+});
+
+el("btnHistoryClose").addEventListener("click", () => el("dlgHistory").close());
+
+el("btnHistory").addEventListener("click", async () => {
+  el("historyList").innerHTML = `<div class="muted">читаю…</div>`;
+  el("dlgHistory").showModal();
+  const r = await api("/api/history");
+  const items = (r.items || []).slice(0, 12);
+  if (!items.length) { el("historyList").innerHTML = `<div class="muted">пусто</div>`; return; }
+  el("historyList").innerHTML = items.map((it, i) => `
+    <div class="row-item" data-path="${esc(it.path)}" style="cursor:pointer">
+      <div class="head"><span class="t">${i + 1}. ${esc(it.title)}</span>
+        <span class="val muted" style="font-size:12px">${esc(it.source || "")}</span></div>
+      <div class="d">${esc(it.added || "")}</div>
+    </div>`).join("");
+  el("historyList").querySelectorAll(".row-item").forEach(node => {
+    node.addEventListener("click", async () => {
+      const r2 = await api("/api/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: node.dataset.path })
+      });
+      if (r2.ok) location.reload();
+    });
+  });
+});

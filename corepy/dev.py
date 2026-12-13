@@ -3,11 +3,10 @@ import json
 import os
 import xml.etree.ElementTree as ET
 
-from . import parser as itemparser
-from .pob import pob_calc
+from . import parser as itemparser  # noqa: F401
+from .pob import pob_calc, calc_many
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GEMS_PATH = os.path.join(ROOT, "data", "gems.json")
+from . import paths
 
 _gems = None
 
@@ -27,7 +26,7 @@ MODS = [
 def load_gems():
     global _gems
     if _gems is None:
-        with open(GEMS_PATH, encoding="utf-8") as f:
+        with open(paths.data_file("gems.json"), encoding="utf-8") as f:
             _gems = json.load(f)
     return _gems
 
@@ -43,8 +42,7 @@ def _read(path):
 
 def _skill_nodes(xml_text):
     root = ET.fromstring(xml_text)
-    skills = [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
-    return skills
+    return [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
 
 
 def _group_gem_names(xml_text, group):
@@ -107,7 +105,7 @@ def _clone_with(xml_text, mutate):
     return ET.tostring(root, encoding="unicode")
 
 
-def measure(build, base, xml_path):
+def measure(build, base, xml_path, workers: int = 4):
     """Возвращает строки вариантов; формат как у PowerShell-версии."""
     base_dps = _dps(base)
     base_ehp = float(base.get("ehp", 0))
@@ -115,7 +113,7 @@ def measure(build, base, xml_path):
         return []
 
     xml = _read(xml_path)
-    rows = []
+    jobs = []  # (kind, meta, xml)
 
     # моды на кольцах и амулете
     for slot in ("Ring 1", "Ring 2", "Amulet"):
@@ -124,26 +122,16 @@ def measure(build, base, xml_path):
             continue
         for mod, name, stat, mn in MODS:
             text = it["pobText"].rstrip() + "\n" + mod
-            calc = pob_calc.calc_and_capture(_with_item(xml, text, slot))
-            dps_pct = (_dps(calc) - base_dps) / base_dps * 100
-            ehp_pct = ((float(calc.get("ehp", 0)) - base_ehp) / base_ehp * 100) if base_ehp > 0 else 0.0
-            rows.append({
-                "name": name, "slot": slot, "dps": dps_pct, "ehp": ehp_pct,
-                "stat": stat, "min": mn, "kind": "mod",
-                "cat": "accessory.amulet" if slot == "Amulet" else "accessory.ring",
-            })
+            jobs.append(("mod", {"name": name, "slot": slot, "stat": stat, "min": mn},
+                         _with_item(xml, text, slot)))
+
     # +1 к уровню камней молнии
     it = build["slots"].get("Amulet")
     if it:
         text = it["pobText"].rstrip() + "\n+1 to Level of all Lightning Skills"
-        calc = pob_calc.calc_and_capture(_with_item(xml, text, "Amulet"))
-        rows.append({
-            "name": "+1 к уровню камней молнии", "slot": "Amulet",
-            "dps": (_dps(calc) - base_dps) / base_dps * 100,
-            "ehp": ((float(calc.get("ehp", 0)) - base_ehp) / base_ehp * 100) if base_ehp > 0 else 0.0,
-            "stat": "# to Level of all Lightning Skills", "min": 1, "kind": "mod",
-            "cat": "accessory.amulet",
-        })
+        jobs.append(("mod", {"name": "+1 к уровню камней молнии", "slot": "Amulet",
+                             "stat": "# to Level of all Lightning Skills", "min": 1},
+                     _with_item(xml, text, "Amulet")))
 
     # уровень основного гема +1
     group = int(build.get("mainSocketGroup") or 0)
@@ -153,22 +141,15 @@ def measure(build, base, xml_path):
         if not (1 <= group <= len(skills)):
             return
         gems = [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
-        if not gems:
-            return
-        lvl = int(gems[0].get("level") or 0)
-        if lvl > 0:
-            gems[0].set("level", str(lvl + 1))
+        if gems:
+            lvl = int(gems[0].get("level") or 0)
+            if lvl > 0:
+                gems[0].set("level", str(lvl + 1))
 
-    calc = pob_calc.calc_and_capture(_clone_with(xml, bump_gem))
-    rows.append({
-        "name": "уровень основного гема +1", "slot": None,
-        "dps": (_dps(calc) - base_dps) / base_dps * 100,
-        "ehp": ((float(calc.get("ehp", 0)) - base_ehp) / base_ehp * 100) if base_ehp > 0 else 0.0,
-        # в PowerShell у строки гема поля min нет вовсе — значит null
-        "stat": "", "min": None, "kind": "gem", "cat": None,
-    })
+    jobs.append(("gem", {"name": "уровень основного гема +1", "slot": None,
+                         "stat": "", "min": None}, _clone_with(xml, bump_gem)))
 
-    # замены поддержек по позициям (2 лучших кандидата)
+    # замены поддержек по позициям (2 лучших кандидата, максимум 8 прогонов)
     support_names = _group_gem_names(xml, group)[1:]
     cands = _support_candidates(build, xml)[:2]
     runs = 0
@@ -191,20 +172,29 @@ def measure(build, base, xml_path):
                 node.set("skillId", str(info.get("skillId") or ""))
                 node.set("variantId", str(info.get("variant") or ""))
 
-            calc = pob_calc.calc_and_capture(_clone_with(xml, swap))
+            jobs.append(("support", {"name": f"{old_name} → {cand}", "slot": None,
+                                     "stat": "", "min": 0}, _clone_with(xml, swap)))
             runs += 1
-            if _dps(calc) <= 1:
-                continue
-            dps_pct = (_dps(calc) - base_dps) / base_dps * 100
-            if abs(dps_pct) < 0.1:
-                continue
-            rows.append({
-                "name": f"{old_name} → {cand}", "slot": None,
-                "dps": dps_pct, "ehp": 0.0, "stat": "", "min": 0,
-                "kind": "support", "cat": None,
-            })
         if runs >= 8:
             break
+
+    calcs = calc_many([j[2] for j in jobs], workers=workers)
+
+    rows = []
+    for (kind, meta, _), calc in zip(jobs, calcs):
+        dps = _dps(calc)
+        if kind == "support" and dps <= 1:
+            continue
+        dps_pct = (dps - base_dps) / base_dps * 100
+        if kind == "support" and abs(dps_pct) < 0.1:
+            continue
+        ehp_pct = ((float(calc.get("ehp", 0)) - base_ehp) / base_ehp * 100) if base_ehp > 0 else 0.0
+        rows.append({
+            "name": meta["name"], "slot": meta["slot"], "dps": dps_pct, "ehp": ehp_pct,
+            "stat": meta["stat"], "min": meta["min"], "kind": kind,
+            "cat": ("accessory.amulet" if meta["slot"] == "Amulet"
+                    else "accessory.ring" if meta["slot"] else None),
+        })
 
     # агрегация: одинаковый мод на разных слотах — одна строка
     agg = {}
@@ -212,11 +202,10 @@ def measure(build, base, xml_path):
     for r in rows:
         label = r["name"]
         if r["kind"] != "mod" or not r["slot"]:
-            key = label
-            if key not in agg:
-                agg[key] = {"label": label, "dps": r["dps"], "ehp": r["ehp"],
-                            "stat": r["stat"], "min": r["min"], "cat": r["cat"], "kind": r["kind"]}
-                order.append(key)
+            if label not in agg:
+                agg[label] = {"label": label, "dps": r["dps"], "ehp": r["ehp"],
+                              "stat": r["stat"], "min": r["min"], "cat": r["cat"], "kind": r["kind"]}
+                order.append(label)
             continue
         ru = {"Ring 1": "кольцо 1", "Ring 2": "кольцо 2", "Amulet": "амулет"}[r["slot"]]
         if label not in agg:
