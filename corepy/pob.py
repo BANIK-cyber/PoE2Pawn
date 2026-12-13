@@ -58,3 +58,15 @@ def get_base(xml_path: str, want_groups: bool = True):
     data = pob_calc.calc_and_capture(xml, want_groups=want_groups)
     _cache[key] = data
     return data
+
+
+def calc_xml(xml_text: str, want_groups: bool = True):
+    """Считает билд по тексту XML (с кэшем по содержимому)."""
+    import hashlib
+    digest = hashlib.sha1(xml_text.encode("utf-8")).hexdigest()
+    key = ("xml", digest, want_groups)
+    if key in _cache:
+        return _cache[key]
+    data = pob_calc.calc_and_capture(xml_text, want_groups=want_groups)
+    _cache[key] = data
+    return data

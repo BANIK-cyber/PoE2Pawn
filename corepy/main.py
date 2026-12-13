@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from . import paths
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
-               trade as trademod, history as historymod, baserebuild)
+               trade as trademod, history as historymod, baserebuild, applied as appliedmod)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -43,6 +43,37 @@ def _load_cfg():
         return {}
     with open(cfg_path, encoding="utf-8-sig") as f:
         return json.load(f)
+
+
+def _effective():
+    """Билд с учётом виртуально надетых предметов.
+
+    Возвращает (build, xml_text, calc) — calc посчитан PoB и нужен, чтобы
+    диагностика опиралась на реальные цифры, а не на XML без предметов.
+    """
+    b = _load_build()
+    if not b:
+        return None, None, None
+    with open(b["path"], encoding="utf-8-sig") as f:
+        xml = f.read()
+    entries = appliedmod.load()
+    if not entries:
+        return b, xml, None
+    eff = appliedmod.effective_xml(xml)
+    calc = pobmod.calc_xml(eff)
+    b = dict(b)
+    b["stats"] = dict(b["stats"])
+    b["stats"].update(appliedmod.stats_from_pob(calc))
+    b["slots"] = dict(b["slots"])
+    for entry in entries:
+        slot = entry.get("slot")
+        if not slot:
+            continue
+        parsed = parser.parse_item(entry.get("item") or "")
+        if parsed:
+            parsed["pobSlot"] = slot
+            b["slots"][slot] = parsed
+    return b, eff, calc
 
 
 _heavy_cache = {}
@@ -192,7 +223,7 @@ def item(req: ItemRequest):
         return {"ok": False, "error": "это не предмет"}
     parsed = parser.parse_item(req.text)
     result = None
-    b = _load_build()
+    b, _xml, _calc = _effective()
     if b:
         result = buildmod.compare_item(b, parsed)
     return {"ok": True, "item": parsed, "result": result}
@@ -200,7 +231,7 @@ def item(req: ItemRequest):
 
 @app.get("/api/build")
 def get_build():
-    b = _load_build()
+    b, _xml, _calc = _effective()
     if not b:
         return {"ok": False, "error": "билд не загружен"}
     slots = [
@@ -224,7 +255,7 @@ def get_build():
 
 @app.get("/api/advice")
 def get_advice():
-    b = _load_build()
+    b, _xml, _calc = _effective()
     if not b:
         return {"ok": False, "error": "билд не загружен"}
     a = advicemod.build_advice(b)
@@ -233,7 +264,7 @@ def get_advice():
 
 @app.get("/api/plan")
 def get_plan():
-    b = _load_build()
+    b, _xml, _calc = _effective()
     if not b:
         return {"ok": False, "error": "билд не загружен"}
     a = advicemod.build_advice(b)
@@ -243,11 +274,11 @@ def get_plan():
 
 @app.get("/api/analyze")
 def get_analyze():
-    b = _load_build()
+    b, _xml, _calc = _effective()
     if not b:
         return {"ok": False, "error": "билд не загружен"}
     try:
-        base = pobmod.get_base(b["path"])
+        base = _calc or pobmod.get_base(b["path"])
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"PoB: {e}"}
     an = combatmod.build_analysis(b, base, cfg=_load_cfg())
@@ -257,12 +288,12 @@ def get_analyze():
 @app.get("/api/dev")
 def get_dev():
     def compute():
-        b = _load_build()
+        b, xml, calc = _effective()
         if not b:
             return {"ok": False, "error": "билд не загружен"}
         try:
-            base = pobmod.get_base(b["path"])
-            rows = devmod.measure(b, base, b["path"])
+            base = calc or pobmod.get_base(b["path"])
+            rows = devmod.measure(b, base, b["path"], xml_text=xml)
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": f"PoB: {e}"}
         return {"ok": True, "rows": rows}
@@ -273,12 +304,10 @@ def get_dev():
 @app.get("/api/tree")
 def get_tree():
     def compute():
-        b = _load_build()
+        b, xml, _calc = _effective()
         if not b:
             return {"ok": False, "error": "билд не загружен"}
         try:
-            with open(b["path"], encoding="utf-8-sig") as f:
-                xml = f.read()
             nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": f"PoB: {e}"}
@@ -413,6 +442,77 @@ def post_switch(req: SwitchRequest):
     if res.get("ok"):
         pobmod._cache.clear()
     return res
+
+
+class ApplyRequest(BaseModel):
+    slot: str | None = None
+    text: str
+
+
+class UnapplyRequest(BaseModel):
+    slot: str | None = None
+
+
+@app.post("/api/apply")
+def post_apply(req: ApplyRequest):
+    if not parser.is_item_text(req.text):
+        return {"ok": False, "error": "это не предмет"}
+    item = parser.parse_item(req.text)
+    slot = req.slot or item.get("slot")
+    if not slot:
+        return {"ok": False, "error": "не понял слот"}
+    # у кольца/оружия в билде два слота: выбираем тот, куда предмет реально встанет
+    b = _load_build()
+    if b:
+        try:
+            best = buildmod.compare_item(b, item)
+            if best and best.get("slot"):
+                slot = best["slot"]
+        except Exception:  # noqa: BLE001
+            pass
+    name = item.get("name") or ""
+    appliedmod.add(slot, item.get("pobText") or req.text, name)
+    _heavy_cache.clear()
+    return {"ok": True, "slot": slot, "name": name, "count": len(appliedmod.load())}
+
+
+@app.post("/api/unapply")
+def post_unapply(req: UnapplyRequest):
+    items = appliedmod.remove(req.slot)
+    _heavy_cache.clear()
+    # цифры PoB изменились — сбрасываем кэш расчётов по XML
+    pobmod._cache.clear()
+    return {"ok": True, "count": len(items), "items": items}
+
+
+@app.get("/api/applied")
+def get_applied():
+    items = appliedmod.load()
+    return {"ok": True, "count": len(items),
+            "items": [{"slot": x.get("slot"), "name": x.get("name")} for x in items]}
+
+
+@app.post("/api/reload")
+def post_reload():
+    """Перечитать билд с диска и сбросить кэши (как F5 в старом окне)."""
+    _heavy_cache.clear()
+    pobmod._cache.clear()
+    parser._db_cache = None
+    b = _load_build()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    return {"ok": True, "title": f"{b['class']} · {b['ascendancy']} · {b['level']} ур."}
+
+
+@app.get("/api/log")
+def get_log():
+    """Последние строки журнала (как F8 в старом окне)."""
+    path = paths.data_write("poe.log")
+    if not os.path.exists(path):
+        return {"ok": True, "text": "журнал пуст — проблем с движком пока не было"}
+    with open(path, encoding="utf-8", errors="replace") as f:
+        lines = f.readlines()[-200:]
+    return {"ok": True, "text": "".join(lines)}
 
 
 @app.post("/api/rebuild")

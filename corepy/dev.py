@@ -147,14 +147,14 @@ def _clone_with(xml_text, mutate):
     return ET.tostring(root, encoding="unicode")
 
 
-def measure(build, base, xml_path, workers: int = 4):
+def measure(build, base, xml_path, workers: int = 4, xml_text=None):
     """Возвращает строки вариантов; формат как у PowerShell-версии."""
     base_dps = _dps(base)
     base_ehp = float(base.get("ehp", 0))
     if base_dps <= 0:
         return []
 
-    xml = _read(xml_path)
+    xml = xml_text if xml_text is not None else _read(xml_path)
     jobs = []  # (kind, meta, xml)
 
     # моды на кольцах и амулете
