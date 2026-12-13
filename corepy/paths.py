@@ -11,9 +11,36 @@ FROZEN = bool(getattr(sys, "frozen", False))
 
 BUNDLE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "PoE2Pawn")
-WRITABLE = APP_DIR if FROZEN else BUNDLE
 
+def _can_write(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, "wtest.tmp")
+        with open(probe, "wb") as f:
+            f.write(b"ok")
+        os.remove(probe)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _writable_dir():
+    """Куда писать данные пользователя.
+
+    Для собранного .exe — папка userdata рядом с ним (чтобы всё жило на одном
+    диске), иначе %LOCALAPPDATA%\\PoE2Pawn. В исходниках — корень репозитория.
+    """
+    if not FROZEN:
+        return BUNDLE
+    exe_dir = os.path.dirname(os.path.abspath(sys.executable))
+    near = os.path.join(exe_dir, "userdata")
+    if _can_write(near):
+        return near
+    return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "PoE2Pawn")
+
+
+APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "PoE2Pawn")
+WRITABLE = _writable_dir()
 
 def res(*parts):
     """Путь к ресурсу внутри пакета (только чтение)."""
@@ -55,18 +82,6 @@ def ui_file(name):
 
 def asset(*parts):
     return res("assets", *parts)
-
-
-def _can_write(path):
-    try:
-        os.makedirs(path, exist_ok=True)
-        probe = os.path.join(path, "wtest.tmp")
-        with open(probe, "wb") as f:
-            f.write(b"ok")
-        os.remove(probe)
-        return True
-    except Exception:  # noqa: BLE001
-        return False
 
 
 def tmp_dir():
