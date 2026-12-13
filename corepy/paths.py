@@ -76,9 +76,9 @@ def tmp_dir():
     """
     candidates = [
         os.environ.get("PAWN_TMP"),
-        os.path.join(WRITABLE, "tmp"),
         os.environ.get("TEMP"),
         os.environ.get("TMP"),
+        os.path.join(WRITABLE, "tmp"),
         os.path.join(BUNDLE, "tmp"),
         os.getcwd(),
     ]
