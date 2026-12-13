@@ -17,6 +17,9 @@ corepy\main.py   →  http://127.0.0.1:8788   ← основной сервер 
   POST /api/item   — проверить предмет
   POST /api/prices — цены по трейду (сервер сам ходит в трейд)
   POST /api/ref    — сравнение с эталоном
+  POST /api/import — загрузить билд (PoB-код или путь)
+  GET  /api/history, POST /api/switch — история и переключение билдов
+  POST /api/rebuild — пересобрать data/bases.json и data/gems.json из PoB
   /                — веб-интерфейс (ui-web/)
 
 server\Api.ps1   →  http://127.0.0.1:8787   ← эталон для диффа (legacy)

@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
-               trade as trademod)
+               trade as trademod, history as historymod, baserebuild)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -68,6 +68,15 @@ class OverlayRequest(BaseModel):
     name: str = ""
     reasons: list[str] = []
     seconds: int = 9
+
+
+class ImportRequest(BaseModel):
+    code: str | None = None
+    path: str | None = None
+
+
+class SwitchRequest(BaseModel):
+    path: str
 
 
 @app.get("/api/status")
@@ -265,6 +274,35 @@ def post_overlay(req: OverlayRequest):
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)}
     return {"ok": True}
+
+
+@app.post("/api/import")
+def post_import(req: ImportRequest):
+    return historymod.import_build(code=req.code, path=req.path)
+
+
+@app.get("/api/history")
+def get_history():
+    return {"ok": True, "items": historymod.read_history()}
+
+
+@app.post("/api/switch")
+def post_switch(req: SwitchRequest):
+    res = historymod.switch_build(req.path)
+    if res.get("ok"):
+        pobmod._cache.clear()
+    return res
+
+
+@app.post("/api/rebuild")
+def post_rebuild():
+    try:
+        counts = baserebuild.rebuild_all()
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e)}
+    parser._db_cache = None
+    devmod._gems = None
+    return {"ok": True, **counts}
 
 
 @app.post("/api/is-item")

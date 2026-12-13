@@ -30,6 +30,26 @@ header {
 
 .brand { display: flex; align-items: center; gap: 12px; }
 
+header { position: relative; }
+
+.actions { position: absolute; top: 14px; right: 22px; display: flex; gap: 8px; }
+
+button.ghost {
+  background: #1a1610; color: var(--gold);
+  border: 1px solid var(--line); border-radius: 6px;
+  padding: 6px 12px; font-size: 12px; cursor: pointer;
+}
+button.ghost:hover { border-color: var(--gold-dim); }
+
+dialog {
+  background: var(--panel); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 18px; width: min(720px, 90vw);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .6); }
+dialog h3 { margin: 0 0 6px; font-family: Georgia, serif; color: var(--gold); font-size: 18px; }
+dialog textarea { min-height: 160px; }
+
 .logo {
   width: 38px; height: 38px;
   display: grid; place-items: center;

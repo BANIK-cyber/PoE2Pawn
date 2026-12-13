@@ -14,6 +14,10 @@
       <div class="sub" id="buildLine">Билд загружается…</div>
     </div>
   </div>
+  <div class="actions">
+    <button id="btnHistory" class="ghost">история</button>
+    <button id="btnImport" class="ghost">＋ билд</button>
+  </div>
   <nav id="tabs">
     <button data-tab="build" class="active">БИЛД</button>
     <button data-tab="analysis">РАЗБОР</button>
@@ -80,6 +84,23 @@
     <div id="refResult" class="list"></div>
   </section>
 </main>
+
+<dialog id="dlgImport">
+  <h3>Загрузить билд</h3>
+  <p class="muted">Вставь PoB-код (начинается на eJ...) или путь к .xml</p>
+  <textarea id="importText" placeholder="eNrt... или C:\...\build.xml" style="min-height:180px"></textarea>
+  <div class="row">
+    <button id="btnImportOk" class="primary">Загрузить</button>
+    <button id="btnImportCancel">Отмена</button>
+    <span id="importStatus" class="muted"></span>
+  </div>
+</dialog>
+
+<dialog id="dlgHistory">
+  <h3>История билдов</h3>
+  <div id="historyList" class="list"></div>
+  <div class="row"><button id="btnHistoryClose">Закрыть</button></div>
+</dialog>
 
 <script src="/app.js"></script>
 </body>

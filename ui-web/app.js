@@ -244,3 +244,56 @@ loadBuild().then(() => {
   const tab = location.hash.slice(1);
   if (tab && tab !== "build") activateTab(tab);
 }).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
+
+// ---- импорт билда и история ----
+el("btnImport").addEventListener("click", () => {
+  el("importStatus").textContent = "";
+  el("dlgImport").showModal();
+});
+
+el("btnImportCancel").addEventListener("click", () => el("dlgImport").close());
+
+el("btnImportOk").addEventListener("click", async () => {
+  const raw = el("importText").value.trim();
+  if (!raw) { el("importStatus").textContent = "пусто"; return; }
+  el("importStatus").textContent = "разбираю…";
+  const payload = raw.startsWith("http") || /\.xml$/i.test(raw) ? { path: raw } : { code: raw };
+  const r = await api("/api/import", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!r.ok) { el("importStatus").textContent = r.error || "не получилось"; return; }
+  el("importStatus").textContent = "загружено: " + r.title;
+  el("dlgImport").close();
+  window.__analysisLoaded = false;
+  window.__planLoaded = false;
+  window.__devLoaded = false;
+  location.reload();
+});
+
+el("btnHistoryClose").addEventListener("click", () => el("dlgHistory").close());
+
+el("btnHistory").addEventListener("click", async () => {
+  el("historyList").innerHTML = `<div class="muted">читаю…</div>`;
+  el("dlgHistory").showModal();
+  const r = await api("/api/history");
+  const items = (r.items || []).slice(0, 12);
+  if (!items.length) { el("historyList").innerHTML = `<div class="muted">пусто</div>`; return; }
+  el("historyList").innerHTML = items.map((it, i) => `
+    <div class="row-item" data-path="${esc(it.path)}" style="cursor:pointer">
+      <div class="head"><span class="t">${i + 1}. ${esc(it.title)}</span>
+        <span class="val muted" style="font-size:12px">${esc(it.source || "")}</span></div>
+      <div class="d">${esc(it.added || "")}</div>
+    </div>`).join("");
+  el("historyList").querySelectorAll(".row-item").forEach(node => {
+    node.addEventListener("click", async () => {
+      const r2 = await api("/api/switch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: node.dataset.path })
+      });
+      if (r2.ok) location.reload();
+    });
+  });
+});
