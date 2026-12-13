@@ -1,17 +1,19 @@
-"""Точка входа PoE2Pawn: поднимает сервер, хоткей и окно интерфейса.
+"""Точка входа PoE2Pawn: один экземпляр, сервер, хоткей и окно интерфейса.
 
 Работает и из исходников (`python -m corepy.launcher`), и внутри собранного
-.exe (там же принимает флаги --overlay / --hotkey от основного процесса).
+.exe. Повторный запуск не открывает новое окно — поднимает уже открытое.
 """
+import ctypes
 import json
 import os
 import subprocess
 import sys
-import time
 import urllib.request
 
 PORT = 8788
 BASE = f"http://127.0.0.1:{PORT}"
+MUTEX = "Global\\PoE2Pawn_single_instance"
+ERROR_ALREADY_EXISTS = 183
 
 
 def _alive():
@@ -22,23 +24,46 @@ def _alive():
         return False
 
 
+def _appdata():
+    from corepy import paths
+    return paths.WRITABLE
+
+
 def _open_window():
     edge = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
     if not os.path.exists(edge):
         edge = r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"
     if not os.path.exists(edge):
         edge = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-    profile = os.path.join(os.environ.get("LOCALAPPDATA", "."), "PoE2Pawn", "ui-profile")
     try:
+        # профиль по умолчанию: не создаёт второй профиль на диске и не показывает
+        # экран первого запуска, в отличие от свежего --user-data-dir
         subprocess.Popen([edge, f"--app={BASE}/", "--window-size=1240,860",
-                          f"--user-data-dir={profile}", "--no-first-run"])
+                          "--no-first-run", "--no-default-browser-check"])
     except Exception:  # noqa: BLE001
         import webbrowser
         webbrowser.open(BASE + "/")
 
 
+def _focus_window():
+    """Поднимает уже открытое окно вместо создания нового."""
+    user32 = ctypes.windll.user32
+    for title in ("PoE2Pawn", "PoE2Pawn — советник"):
+        hwnd = user32.FindWindowW(None, title)
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+            user32.SetForegroundWindow(hwnd)
+            return True
+    return False
+
+
+def _single_instance():
+    handle = ctypes.windll.kernel32.CreateMutexW(None, False, MUTEX)
+    already = ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS
+    return handle, not already
+
+
 def _spawn_self(flag, arg=None):
-    """Запускает вспомогательный процесс (оверлей/хоткей) правильным способом."""
     frozen = bool(getattr(sys, "frozen", False))
     if frozen:
         cmd = [sys.executable, flag]
@@ -61,7 +86,6 @@ def run_server():
 def main():
     args = sys.argv[1:]
 
-    # режимы, которые использует основной процесс
     if args and args[0] == "--overlay":
         from corepy import overlay_app
         sys.argv = ["overlay_app", args[1]]
@@ -72,18 +96,31 @@ def main():
         sys.argv = ["hotkey_app", args[1] if len(args) > 1 else "ctrl+shift+d"]
         return hotkey_app.main()
 
-    if not _alive():
+    handle, owner = _single_instance()
+
+    if not owner:
+        # второй запуск: сервер уже работает, просто показываем окно
+        if not _focus_window():
+            _open_window()
+        return 0
+
+    try:
+        if _alive():
+            if not _focus_window():
+                _open_window()
+            return 0
         _spawn_self("--hotkey", "ctrl+shift+d")
         _open_window()
         run_server()
-        return 0
-
-    _open_window()
+    finally:
+        try:
+            ctypes.windll.kernel32.ReleaseMutex(handle)
+        except Exception:  # noqa: BLE001
+            pass
     return 0
 
 
 if __name__ == "__main__":
-    # важно для собранного .exe: без этого дочерние процессы снова стартуют exe
     import multiprocessing
     multiprocessing.freeze_support()
     try:
