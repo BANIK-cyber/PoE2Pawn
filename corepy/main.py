@@ -135,6 +135,31 @@ def debug_paths():
     return info
 
 
+@app.get("/api/debug-pob")
+def debug_pob():
+    from . import pob as pobmod
+    pc = pobmod.pob_calc
+    out = {"pob_dir": pc.POB, "cwd": os.getcwd()}
+    try:
+        pc.run("__diag = type(loadBuildFromXML) .. '/' .. type(build) .. '/' .. type(runCallback)", "diag")
+        out["lua_types"] = _lua_global(pc, "__diag")
+    except Exception as e:  # noqa: BLE001
+        out["lua_error"] = str(e)
+    return out
+
+
+def _lua_global(pc, name):
+    import tempfile
+    path = os.path.join(pc._tmpdir(), f"diag_{os.getpid()}.txt")
+    pc.run(f'''
+        local f = assert(io.open([[{path.replace(chr(92), "/")}]], "w"))
+        f:write(tostring({name}))
+        f:close()
+    ''', "dump")
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
 @app.post("/api/item")
 def item(req: ItemRequest):
     if not parser.is_item_text(req.text):

@@ -5,19 +5,16 @@ POB = os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
 DLL = os.path.join(POB, "lua51.dll")
 
 def _tmpdir():
-    """Каталог для временных файлов: сначала PAWN_TMP, потом системный."""
+    """Каталог для временных файлов: PAWN_TMP (его выбирает ядро) или cwd."""
     d = os.environ.get("PAWN_TMP")
     if d:
         try:
             os.makedirs(d, exist_ok=True)
-            probe = os.path.join(d, "wtest.tmp")
-            with open(probe, "wb") as f:
-                f.write(b"ok")
-            os.remove(probe)
             return d
         except Exception:
             pass
-    return tempfile.gettempdir()
+    return os.getcwd()
+
 
 lua = ctypes.CDLL(DLL)
 lua.luaL_newstate.restype = ctypes.c_void_p
@@ -52,13 +49,31 @@ def run_file(path, label=""):
         raise RuntimeError(f"{label} run: {lua_error()}")
 
 os.chdir(POB)
+os.environ["PATH"] = POB + os.pathsep + os.environ.get("PATH", "")
 P = POB.replace("\\", "/")
 run(f'package.path = [[{P}/?.lua;{P}/lua/?.lua;{P}/lua/?/init.lua;]] .. package.path', "path")
+# абсолютный путь к dll: иначе внутри .exe Lua ищет lua-utf8.dll относительно cwd
+run(f'package.cpath = [[{P}/?.dll;{P}/lua/?.dll;]] .. package.cpath', "cpath")
 run('arg = { [0] = "pob" }', "arg")
 
 # тихий старт: подменяем print у движка
 run('local _p = print; __pob_print = _p', "print")
 run_file(os.path.join(POB, "HeadlessWrapper.lua"), "wrapper")
+
+def ensure_ready():
+    """Проверяет, что обёртка PoB загрузилась, и при необходимости грузит её снова."""
+    try:
+        run("if type(loadBuildFromXML) ~= 'function' then error('нет loadBuildFromXML') end", "ready")
+        return True
+    except Exception as first:
+        os.chdir(POB)
+        run_file(os.path.join(POB, "HeadlessWrapper.lua"), "wrapper-retry")
+        try:
+            run("if type(loadBuildFromXML) ~= 'function' then error('повторно нет loadBuildFromXML') end", "ready2")
+            return True
+        except Exception:
+            raise RuntimeError(f"PoB-обёртка не загрузилась: {first}")
+
 
 def calc(xml_text):
     """Загружает билд в PoB и возвращает его выходные значения."""
