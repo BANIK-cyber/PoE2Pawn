@@ -1,6 +1,9 @@
 ﻿__pycache__/
 *.pyc
 .pytest_cache/
+dist/
+build/
+*.spec
 data/*.log
 data/*.log.1
 data/prices.json

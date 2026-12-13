@@ -10,7 +10,12 @@ from .pob import pob_calc  # noqa: F401  (движок прогревается 
 from . import paths
 
 
+def _history_path():
+    return paths.data_write("builds.json")
+
+
 def read_history():
+    HISTORY_PATH = _history_path()
     if not os.path.exists(HISTORY_PATH):
         return []
     try:
@@ -22,6 +27,7 @@ def read_history():
 
 
 def save_history(items):
+    HISTORY_PATH = _history_path()
     os.makedirs(os.path.dirname(HISTORY_PATH), exist_ok=True)
     with open(HISTORY_PATH, "w", encoding="utf-8") as f:
         json.dump(items, f, ensure_ascii=False, indent=2)
@@ -73,7 +79,7 @@ def import_build(code=None, path=None):
     if not xml_text or "<PathOfBuilding" not in xml_text:
         return {"ok": False, "error": "не разобрал код или путь"}
 
-    os.makedirs(BUILDS_DIR, exist_ok=True)
+    BUILDS_DIR = paths.builds_dir()
     digest = hashlib.sha1(xml_text.encode("utf-8")).hexdigest()[:12]
     out_path = os.path.join(BUILDS_DIR, f"build-{digest}.xml")
     if not os.path.exists(out_path) or os.path.getsize(out_path) != len(xml_text.encode("utf-8")):

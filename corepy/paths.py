@@ -55,3 +55,34 @@ def ui_file(name):
 
 def asset(*parts):
     return res("assets", *parts)
+
+
+def _can_write(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+        probe = os.path.join(path, "wtest.tmp")
+        with open(probe, "wb") as f:
+            f.write(b"ok")
+        os.remove(probe)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def tmp_dir():
+    """Первый каталог, куда реально можно писать.
+
+    Порядок: пользовательский, системный TEMP, папка рядом с приложением, cwd.
+    """
+    candidates = [
+        os.environ.get("PAWN_TMP"),
+        os.path.join(WRITABLE, "tmp"),
+        os.environ.get("TEMP"),
+        os.environ.get("TMP"),
+        os.path.join(BUNDLE, "tmp"),
+        os.getcwd(),
+    ]
+    for cand in candidates:
+        if cand and _can_write(cand):
+            return cand
+    return os.path.join(BUNDLE, "tmp")

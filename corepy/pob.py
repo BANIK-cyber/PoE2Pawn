@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 from . import paths
 
-os.environ.setdefault("PAWN_TMP", os.path.join(paths.WRITABLE, "tmp"))
+os.environ.setdefault("PAWN_TMP", paths.tmp_dir())
 
 if not paths.FROZEN:
     TOOLS = os.path.join(paths.BUNDLE, "tools")
@@ -17,6 +17,8 @@ if not paths.FROZEN:
         sys.path.insert(0, TOOLS)
 
 import pob_calc  # noqa: E402
+
+pob_calc.ensure_ready()
 
 _cache = {}
 _pool = None
