@@ -288,3 +288,16 @@ footer#statusbar {
   border-radius: 0 8px 8px 0;
   font-size: 13px;
 }
+
+.field { display: block; margin: 12px 0; }
+.field span { display: block; font-size: 11px; letter-spacing: 1.2px; color: var(--gold-dim); margin-bottom: 5px; }
+.field input {
+  width: 100%;
+  background: #100e09;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 9px 11px;
+  font-family: Consolas, monospace;
+  font-size: 12.5px;
+}

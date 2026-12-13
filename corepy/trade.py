@@ -8,7 +8,7 @@ import requests
 
 from . import paths
 PRICES_TTL_MIN = 60
-LEAGUE = "Conquerors of Wraeclast"
+DEFAULT_LEAGUE = "Conquerors of Wraeclast"
 UA = "PoE2Pawn/1.0 (personal build advisor)"
 BASE = "https://www.pathofexile.com/api/trade2"
 
@@ -99,7 +99,16 @@ def _request(method, url, body=None):
     return None
 
 
-def price_for_query(query_json, league=LEAGUE):
+def current_league():
+    try:
+        from . import settings
+        return settings.load().get("league") or DEFAULT_LEAGUE
+    except Exception:  # noqa: BLE001
+        return DEFAULT_LEAGUE
+
+
+def price_for_query(query_json, league=None):
+    league = league or current_league()
     league_enc = requests.utils.quote(league)
     search = _request("POST", f"{BASE}/search/{league_enc}", query_json)
     if not search or not search.get("id") or not search.get("result"):

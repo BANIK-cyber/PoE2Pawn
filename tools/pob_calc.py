@@ -1,7 +1,19 @@
 import ctypes, os, sys, json, time, tempfile, uuid
 import xml.etree.ElementTree as ET
 
-POB = os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
+POB = os.environ.get("PAWN_POB") or os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
+if not os.path.exists(os.path.join(POB, "lua51.dll")):
+    # запасной поиск, если путь не передан
+    for _cand in (
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2"),
+        os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding"),
+        os.path.expandvars(r"%PROGRAMFILES%\PathOfBuilding-PoE2"),
+        os.path.expandvars(r"%PROGRAMFILES(X86)%\PathOfBuilding-PoE2"),
+        r"C:\PathOfBuilding-PoE2",
+    ):
+        if os.path.exists(os.path.join(_cand, "lua51.dll")):
+            POB = _cand
+            break
 DLL = os.path.join(POB, "lua51.dll")
 
 def _tmpdir():

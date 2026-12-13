@@ -16,6 +16,7 @@
   </div>
   <div class="actions">
     <span id="appliedBadge" class="badge hidden"></span>
+    <button id="btnSettings" class="ghost">настройки</button>
     <button id="btnOverlay" class="ghost">оверлей: вкл</button>
     <button id="btnLock" class="ghost">закреплён</button>
     <button id="btnReload" class="ghost">обновить</button>
@@ -144,6 +145,37 @@
   <h3>Журнал</h3>
   <pre id="logText" style="max-height:420px;overflow:auto;white-space:pre-wrap;font-size:12px"></pre>
   <div class="row"><button id="btnLogClose">Закрыть</button></div>
+</dialog>
+
+<dialog id="dlgSettings">
+  <h3>Настройки</h3>
+  <p class="muted">Path of Building обязателен: им считаются урон и живучесть.</p>
+  <label class="field">
+    <span>Папка Path of Building</span>
+    <input id="setPobPath" type="text" placeholder="C:\...\PathOfBuilding-PoE2">
+  </label>
+  <div class="muted" id="setPobHint" style="margin:-4px 0 12px"></div>
+  <label class="field">
+    <span>Лига (для цен трейда)</span>
+    <input id="setLeague" type="text" placeholder="Conquerors of Wraeclast">
+  </label>
+  <div class="row">
+    <button id="btnSettingsSave" class="primary">Сохранить</button>
+    <button id="btnSettingsClose">Закрыть</button>
+    <span id="setStatus" class="muted"></span>
+  </div>
+</dialog>
+
+<dialog id="dlgWelcome">
+  <h3>Первый запуск</h3>
+  <p class="muted">Вставь PoB-код своего билда — он начинается на <b>eJ...</b>. Взять его можно в Path of Building:
+    «Import/Export Build» → «Copy code».</p>
+  <textarea id="welcomeCode" placeholder="eNrt..." style="min-height:160px"></textarea>
+  <div class="row">
+    <button id="btnWelcomeOk" class="primary">Загрузить билд</button>
+    <button id="btnWelcomeSkip">Позже</button>
+    <span id="welcomeStatus" class="muted"></span>
+  </div>
 </dialog>
 
 <script src="/app.js"></script>

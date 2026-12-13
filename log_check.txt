@@ -1,0 +1,1 @@
+﻿{"ok":true,"text":"2026-12-14 02:16:09 [info] ÑÑÐ°ÑÑ: frozen=False, pob=True\n","path":"E:\\PoE2Pawn"}

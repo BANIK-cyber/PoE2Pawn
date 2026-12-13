@@ -7,7 +7,12 @@ import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
-from . import paths
+from . import paths, settings
+
+# путь к Path of Building: из настроек, иначе ищем сами
+_pob_dir = settings.effective_pob_path()
+if _pob_dir:
+    os.environ["PAWN_POB"] = _pob_dir
 
 os.environ.setdefault("PAWN_TMP", paths.tmp_dir())
 
@@ -17,6 +22,7 @@ if not paths.FROZEN:
         sys.path.insert(0, TOOLS)
 
 POB_ERROR = None
+POB_DIR = _pob_dir
 
 try:
     import pob_calc  # noqa: E402
@@ -25,6 +31,11 @@ except Exception as exc:  # noqa: BLE001
     # Path of Building может быть не установлен — приложение должно жить и без него
     pob_calc = None
     POB_ERROR = str(exc)
+    try:
+        from . import applog
+        applog.log_exc("загрузка PoB", exc)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def available():
