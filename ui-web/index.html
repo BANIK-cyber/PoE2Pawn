@@ -30,6 +30,7 @@
     <button data-tab="dev">РАЗВИТИЕ</button>
     <button data-tab="plan">ПЛАН ЗАКУПКИ</button>
     <button data-tab="ref">ЭТАЛОН</button>
+    <button data-tab="compare">СРАВНЕНИЕ</button>
     <button data-tab="item">ПРЕДМЕТ</button>
   </nav>
 </header>
@@ -96,6 +97,27 @@
       <span id="refStatus" class="muted"></span>
     </div>
     <div id="refResult" class="list"></div>
+  </section>
+
+  <section id="tab-compare" class="tab">
+    <h2>СРАВНЕНИЕ ДВУХ ПРЕДМЕТОВ</h2>
+    <p class="muted">Вставь два предмета — покажу разницу по каждой цифре и что выгоднее именно твоему билду.</p>
+    <div class="cmp-inputs">
+      <div>
+        <div class="cmp-label">ПЕРВЫЙ</div>
+        <textarea id="cmpA" placeholder="Ctrl+C по предмету в игре"></textarea>
+      </div>
+      <div>
+        <div class="cmp-label">ВТОРОЙ</div>
+        <textarea id="cmpB" placeholder="второй предмет"></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <button id="btnCompare" class="primary">Сравнить</button>
+      <button id="btnComparePaste" class="ghost">второй из буфера</button>
+      <span id="cmpStatus" class="muted"></span>
+    </div>
+    <div id="cmpResult"></div>
   </section>
 </main>
 
