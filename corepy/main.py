@@ -611,7 +611,7 @@ def get_history():
 def post_switch(req: SwitchRequest):
     res = historymod.switch_build(req.path)
     if res.get("ok"):
-        pobmod._cache.clear()
+        pobmod.cache_clear()
     return res
 
 
@@ -652,7 +652,7 @@ def post_unapply(req: UnapplyRequest):
     items = appliedmod.remove(req.slot)
     _heavy_cache.clear()
     # цифры PoB изменились — сбрасываем кэш расчётов по XML
-    pobmod._cache.clear()
+    pobmod.cache_clear()
     return {"ok": True, "count": len(items), "items": items}
 
 
@@ -667,7 +667,7 @@ def get_applied():
 def post_reload():
     """Перечитать билд с диска и сбросить кэши (как F5 в старом окне)."""
     _heavy_cache.clear()
-    pobmod._cache.clear()
+    pobmod.cache_clear()
     parser._db_cache = None
     b = _load_build()
     if not b:

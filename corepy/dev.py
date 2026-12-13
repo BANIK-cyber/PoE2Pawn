@@ -33,36 +33,9 @@ MOD_POOL = [
      "#% increased Area of Effect", 10, {"area"}),
 ]
 
-# эти два меряем всегда: они чаще всего и решают
-ALWAYS_MODS = 2
-
-# порядок предпочтения, если теги совпали одинаково
-MOD_PRIORITY = [
-    "#% increased Spell Damage",
-    "#% increased Lightning Damage",
-    "#% increased Projectile Damage",
-    "#% increased Cast Speed",
-    "#% increased Critical Damage Bonus",
-    "#% increased Elemental Damage",
-    "#% increased Area of Effect",
-]
-
-
-def _pick_mods(build):
-    """Выбирает моды под теги основного скилла."""
-    gems = load_gems()
-    info = gems.get(build.get("mainSkill") or "") or {}
-    tags = {t.lower() for t in (info.get("tags") or [])}
-    always = MOD_POOL[:ALWAYS_MODS]
-    rest = MOD_POOL[ALWAYS_MODS:]
-    scored = []
-    for mod in rest:
-        overlap = len(mod[4] & tags)
-        rank = MOD_PRIORITY.index(mod[2]) if mod[2] in MOD_PRIORITY else len(MOD_PRIORITY)
-        scored.append((overlap, rank, mod))
-    scored.sort(key=lambda x: (-x[0], x[1]))
-    picked = always + [item[2] for item in scored[:2]]
-    return picked
+def _all_mods(build):
+    """Меряем весь пул: пусть PoB решает, что сильнее, а не эвристика по тегам."""
+    return list(MOD_POOL)
 
 
 def load_gems():
@@ -87,11 +60,24 @@ def _skill_nodes(xml_text):
     return [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
 
 
-def _group_gem_names(xml_text, group):
+def _group_gems(xml_text, group):
     skills = _skill_nodes(xml_text)
     if not (1 <= group <= len(skills)):
         return []
-    return [g.get("nameSpec") for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
+    return [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
+
+
+def _main_gem_index(gems, main_skill=None):
+    """Индекс основного камня: по имени скилла, иначе первый в группе."""
+    if main_skill:
+        for i, g in enumerate(gems):
+            if (g.get("nameSpec") or "") == main_skill:
+                return i
+    return 0
+
+
+def _group_gem_names(xml_text, group):
+    return [g.get("nameSpec") for g in _group_gems(xml_text, group)]
 
 
 def _with_item(xml_text, item_text, slot):
@@ -144,7 +130,9 @@ def _support_candidates(build, xml_text):
 def support_swaps(build, xml_text):
     """Список замен поддержек с позициями: [(pos, old, new, xml)]."""
     group = int(build.get("mainSocketGroup") or 0)
-    support_names = _group_gem_names(xml_text, group)[1:]
+    gems_now = _group_gems(xml_text, group)
+    main_idx = _main_gem_index(gems_now, build.get("mainSkill"))
+    support_names = [g.get("nameSpec") for i, g in enumerate(gems_now) if i != main_idx]
     cands = _support_candidates(build, xml_text)[:2]
     out = []
     runs = 0
@@ -220,7 +208,7 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
         it = build["slots"].get(slot)
         if not it:
             continue
-        for mod, name, stat, mn, _tags in _pick_mods(build):
+    for mod, name, stat, mn, _tags in _all_mods(build):
             text = it["pobText"].rstrip() + "\n" + mod
             jobs.append(("mod", {"name": name, "slot": slot, "stat": stat, "min": mn},
                          _with_item(xml, text, slot)))
@@ -235,22 +223,27 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
 
     # уровень основного гема +1
     group = int(build.get("mainSocketGroup") or 0)
+    main_skill = build.get("mainSkill")
 
     def bump_gem(root):
         skills = [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
         if not (1 <= group <= len(skills)):
             return
         gems = [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
-        if gems:
-            lvl = int(gems[0].get("level") or 0)
-            if lvl > 0:
-                gems[0].set("level", str(lvl + 1))
+        if not gems:
+            return
+        node = gems[_main_gem_index(gems, main_skill)]
+        lvl = int(node.get("level") or 0)
+        if lvl > 0:
+            node.set("level", str(lvl + 1))
 
     jobs.append(("gem", {"name": "уровень основного гема +1", "slot": None,
                          "stat": "", "min": None}, _clone_with(xml, bump_gem)))
 
     # замены поддержек по позициям (2 лучших кандидата, максимум 8 прогонов)
-    support_names = _group_gem_names(xml, group)[1:]
+    gems_now = _group_gems(xml, group)
+    main_idx = _main_gem_index(gems_now, main_skill)
+    support_names = [g.get("nameSpec") for i, g in enumerate(gems_now) if i != main_idx]
     cands = _support_candidates(build, xml)[:2]
     runs = 0
     for pos, old_name in enumerate(support_names):
@@ -309,16 +302,27 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
             continue
         ru = {"Ring 1": "кольцо 1", "Ring 2": "кольцо 2", "Amulet": "амулет"}[r["slot"]]
         if label not in agg:
-            agg[label] = {"label": label, "slots": [], "dps": r["dps"], "ehp": r["ehp"],
+            agg[label] = {"label": label, "slots": [], "best": ru, "dps": r["dps"], "ehp": r["ehp"],
                           "stat": r["stat"], "min": r["min"], "cat": r["cat"], "kind": r["kind"]}
             order.append(label)
-        agg[label]["slots"].append(ru)
+        entry = agg[label]
+        entry["slots"].append(ru)
+        # мод даёт разный прирост на разных кольцах — показываем лучший слот
+        if r["dps"] > entry["dps"]:
+            entry["dps"] = r["dps"]
+            entry["ehp"] = r["ehp"]
+            entry["best"] = ru
 
     out = []
     for key in order:
         a = agg[key]
-        slots = a.get("slots") or []
-        label = f"{', '.join(dict.fromkeys(slots))} · {a['label']}" if slots else a["label"]
+        slots = list(dict.fromkeys(a.get("slots") or []))
+        if len(slots) > 1:
+            label = f"{a['best']} · {a['label']}"
+        elif slots:
+            label = f"{slots[0]} · {a['label']}"
+        else:
+            label = a["label"]
         out.append({
             "label": label, "dps": a["dps"], "ehp": a["ehp"],
             "stat": a["stat"], "min": a["min"], "cat": a["cat"], "kind": a["kind"],
