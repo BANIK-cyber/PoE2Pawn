@@ -16,9 +16,25 @@ if not paths.FROZEN:
     if TOOLS not in sys.path:
         sys.path.insert(0, TOOLS)
 
-import pob_calc  # noqa: E402
+POB_ERROR = None
 
-pob_calc.ensure_ready()
+try:
+    import pob_calc  # noqa: E402
+    pob_calc.ensure_ready()
+except Exception as exc:  # noqa: BLE001
+    # Path of Building может быть не установлен — приложение должно жить и без него
+    pob_calc = None
+    POB_ERROR = str(exc)
+
+
+def available():
+    return pob_calc is not None
+
+
+def _require():
+    if pob_calc is None:
+        raise RuntimeError(f"Path of Building не найден или не запускается: {POB_ERROR}")
+    return pob_calc
 
 _cache = {}
 _pool = None
@@ -26,7 +42,7 @@ _pool = None
 
 def _calc_one(xml_text: str):
     """Работа в дочернем процессе: PoB уже загружен при импорте модуля."""
-    return pob_calc.calc_and_capture(xml_text)
+    return _require().calc_and_capture(xml_text)
 
 
 def calc_many(xml_texts, workers: int = 4):
@@ -37,9 +53,9 @@ def calc_many(xml_texts, workers: int = 4):
     # внутри собранного .exe пул процессов не используем: дочерний процесс
     # запускает тот же exe и это легко превращается в рекурсию
     if paths.FROZEN:
-        return [pob_calc.calc_and_capture(x) for x in xml_texts]
+        return [_require().calc_and_capture(x) for x in xml_texts]
     if len(xml_texts) == 1:
-        return [pob_calc.calc_and_capture(xml_texts[0])]
+        return [_require().calc_and_capture(xml_texts[0])]
     if _pool is None:
         _pool = ProcessPoolExecutor(max_workers=workers)
     size = min(workers, len(xml_texts))
@@ -55,7 +71,7 @@ def get_base(xml_path: str, want_groups: bool = True):
     with open(xml_path, encoding="utf-8-sig") as f:
         xml = f.read()
     _cache.clear()
-    data = pob_calc.calc_and_capture(xml, want_groups=want_groups)
+    data = _require().calc_and_capture(xml, want_groups=want_groups)
     _cache[key] = data
     return data
 
@@ -67,6 +83,6 @@ def calc_xml(xml_text: str, want_groups: bool = True):
     key = ("xml", digest, want_groups)
     if key in _cache:
         return _cache[key]
-    data = pob_calc.calc_and_capture(xml_text, want_groups=want_groups)
+    data = _require().calc_and_capture(xml_text, want_groups=want_groups)
     _cache[key] = data
     return data
