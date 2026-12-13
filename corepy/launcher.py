@@ -108,6 +108,27 @@ def run_server():
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
 
 
+def _native_window():
+    """Пробует нативное окно WebView2; при неудаче возвращает False."""
+    if not _native_preferred():
+        return False
+    try:
+        from corepy import native_window
+    except Exception:  # noqa: BLE001
+        return False
+    if not _alive():
+        return False
+    if not native_window.run(port=PORT):
+        return False
+    # окно закрыли — приложение должно завершиться целиком
+    os._exit(0)
+
+
+def _native_preferred():
+    """Нативное окно включается флагом --native или переменной PAWN_NATIVE=1."""
+    return ("--native" in sys.argv) or os.environ.get("PAWN_NATIVE") == "1"
+
+
 def main():
     args = sys.argv[1:]
 
@@ -132,11 +153,13 @@ def main():
     try:
         if _alive():
             if not _focus_window():
-                _open_window()
+                if not _native_window():
+                    _open_window()
             return 0
         _spawn_self("--hotkey", "ctrl+shift+d")
-        _open_window()
-        run_server()
+        if not _native_window():
+            _open_window()
+            run_server()
     finally:
         try:
             ctypes.windll.kernel32.ReleaseMutex(handle)
