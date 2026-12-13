@@ -3,8 +3,10 @@
 Переиспользует существующий tools/pob_calc.py (Lua через ctypes), чтобы не
 дублировать 380 строк и не плодить второй движок.
 """
+import atexit
 import os
 import sys
+from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 
 from . import paths, settings
@@ -47,8 +49,38 @@ def _require():
         raise RuntimeError(f"Path of Building не найден или не запускается: {POB_ERROR}")
     return pob_calc
 
-_cache = {}
+_CACHE_LIMIT = 32
+_cache = OrderedDict()
 _pool = None
+
+
+def _cache_get(key):
+    if key in _cache:
+        _cache.move_to_end(key)
+        return _cache[key]
+    return None
+
+
+def _cache_put(key, value):
+    _cache[key] = value
+    _cache.move_to_end(key)
+    while len(_cache) > _CACHE_LIMIT:
+        _cache.popitem(last=False)
+
+
+def cache_clear():
+    _cache.clear()
+
+
+@atexit.register
+def _shutdown_pool():
+    global _pool
+    if _pool is not None:
+        try:
+            _pool.shutdown(wait=False, cancel_futures=True)
+        except Exception:  # noqa: BLE001
+            pass
+        _pool = None
 
 
 def _calc_one(xml_text: str):
@@ -77,13 +109,13 @@ def get_base(xml_path: str, want_groups: bool = True):
     """Считает базовые цифры билда через PoB (с кэшем по mtime)."""
     st = os.stat(xml_path)
     key = (xml_path, st.st_mtime, st.st_size)
-    if key in _cache:
-        return _cache[key]
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
     with open(xml_path, encoding="utf-8-sig") as f:
         xml = f.read()
-    _cache.clear()
     data = _require().calc_and_capture(xml, want_groups=want_groups)
-    _cache[key] = data
+    _cache_put(key, data)
     return data
 
 
@@ -92,8 +124,9 @@ def calc_xml(xml_text: str, want_groups: bool = True):
     import hashlib
     digest = hashlib.sha1(xml_text.encode("utf-8")).hexdigest()
     key = ("xml", digest, want_groups)
-    if key in _cache:
-        return _cache[key]
+    cached = _cache_get(key)
+    if cached is not None:
+        return cached
     data = _require().calc_and_capture(xml_text, want_groups=want_groups)
-    _cache[key] = data
+    _cache_put(key, data)
     return data

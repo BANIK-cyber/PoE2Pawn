@@ -89,41 +89,6 @@ def ensure_ready():
             raise RuntimeError(f"PoB-обёртка не загрузилась: {first}")
 
 
-def calc(xml_text):
-    """Загружает билд в PoB и возвращает его выходные значения."""
-    path = os.path.join(_tmpdir(), f"pawn_build_{uuid.uuid4().hex}.xml")
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        f.write(xml_text)
-    xp = path.replace("\\", "/")
-    run(f'''
-        local f = assert(io.open([[{xp}]], "rb")); local xml = f:read("*a"); f:close()
-        loadBuildFromXML(xml)
-        runCallback("OnFrame")
-        build.calcsTab:BuildOutput()
-        runCallback("OnFrame")
-        local o = build.calcsTab.mainOutput
-        RES = {{
-            dps = o.TotalDPS or 0,
-            dot = o.TotalDot or 0,
-            full = o.FullDPS or 0,
-            hit = o.AverageHit or 0,
-            life = o.Life or 0,
-            es = o.EnergyShield or 0,
-            ehp = o.TotalEHP or 0,
-            mana = o.Mana or 0,
-            spirit = o.Spirit or 0,
-            armour = o.Armour or 0,
-            evasion = o.Evasion or 0,
-            fire = o.FireResist or 0,
-            cold = o.ColdResist or 0,
-            light = o.LightningResist or 0,
-            chaos = o.ChaosResist or 0,
-        }}
-    ''', "calc")
-    out = {}
-    run('for k,v in pairs(RES) do print("PAWN|" .. k .. "|" .. tostring(v)) end', "emit")
-    return out
-
 def calc_and_capture(xml_text, want_groups=False):
     """То же, но перехватывает PAWN| строки из stdout через файл."""
     path = os.path.join(_tmpdir(), f"pawn_build_{uuid.uuid4().hex}.xml")
@@ -209,12 +174,19 @@ def calc_and_capture(xml_text, want_groups=False):
     except Exception:
         pass
     data = {}
-    with open(outp, "r", encoding="utf-8") as f:
-        for line in f:
-            if "=" in line:
-                k, v = line.strip().split("=", 1)
-                try: data[k] = float(v)
-                except ValueError: data[k] = v
+    try:
+        with open(outp, "r", encoding="utf-8") as f:
+            for line in f:
+                if "=" in line:
+                    k, v = line.strip().split("=", 1)
+                    try: data[k] = float(v)
+                    except ValueError: data[k] = v
+    finally:
+        for junk in (path, outp):
+            try:
+                os.remove(junk)
+            except OSError:
+                pass
     gs = data.pop("groups", "")
     if isinstance(gs, str) and gs:
         parsed = []
@@ -230,7 +202,7 @@ def calc_and_capture(xml_text, want_groups=False):
         data["groups"] = parsed
     return data
 
-def calc_tree(xml_text, depth=2, limit=40):
+def calc_tree(xml_text, depth=2, limit=40, pairs_top=6):
     """Перебирает узлы на границе дерева и возвращает прирост DPS от каждого."""
     path = os.path.join(_tmpdir(), f"pawn_tree_run_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -308,20 +280,29 @@ def calc_tree(xml_text, depth=2, limit=40):
             layer = nxt
         end
         -- интересные: нотэблы и всё, где в статах есть урон/крит/молния
-        local list = {{}}
+        -- скоринг: нотэблы и ключевые слова важнее, id — только тай-брейк
+        local scored_c = {{}}
         for nid, tno in pairs(cand) do
             local txt = string.lower(table.concat(tno.sd or {{}}, " "))
-            local interesting = tno.isNotable
-                or string.find(txt, "damage") or string.find(txt, "critical")
-                or string.find(txt, "lightning") or string.find(txt, "spell")
-            if interesting then list[#list + 1] = nid end
+            local score = 0
+            if tno.isNotable then score = score + 4 end
+            if tno.type == "Keystone" then score = score + 6 end
+            if string.find(txt, "damage") then score = score + 2 end
+            if string.find(txt, "critical") then score = score + 2 end
+            if string.find(txt, "lightning") then score = score + 3 end
+            if string.find(txt, "spell") then score = score + 1 end
+            if string.find(txt, "life") or string.find(txt, "energy shield") then score = score + 1 end
+            if string.find(txt, "resistance") then score = score + 2 end
+            if score > 0 then
+                scored_c[#scored_c + 1] = {{ id = nid, score = score }}
+            end
         end
-        table.sort(list)
-        if #list > {limit} then
-            local cut = {{}}
-            for i = 1, {limit} do cut[i] = list[i] end
-            list = cut
-        end
+        table.sort(scored_c, function(a, b)
+            if a.score == b.score then return a.id < b.id end
+            return a.score > b.score
+        end)
+        local list = {{}}
+        for i = 1, math.min({limit}, #scored_c) do list[i] = scored_c[i].id end
         local out = {{}}
         local scored = {{}}
         for _, nid in ipairs(list) do
@@ -349,8 +330,8 @@ def calc_tree(xml_text, depth=2, limit=40):
         -- комбинации двух лучших узлов
         table.sort(scored, function(a, b) return a.dps > b.dps end)
         local pairsToTry = {{}}
-        for i = 1, math.min(3, #scored) do
-            for j = i + 1, math.min(3, #scored) do
+        for i = 1, math.min({pairs_top}, #scored) do
+            for j = i + 1, math.min({pairs_top}, #scored) do
                 pairsToTry[#pairsToTry + 1] = {{ scored[i], scored[j] }}
             end
         end
@@ -380,15 +361,24 @@ def calc_tree(xml_text, depth=2, limit=40):
         w:close()
     ''', "tree")
     rows = []
-    p = outp
-    if os.path.exists(p):
-        for line in open(p, encoding="utf-8"):
-            parts = line.rstrip("\n").split("\t")
-            if len(parts) >= 3:
-                try:
-                    rows.append({"name": parts[0], "dps": float(parts[1]), "ehp": float(parts[2]), "type": parts[3] if len(parts) > 3 else ""})
-                except ValueError:
-                    pass
+    try:
+        if os.path.exists(outp):
+            with open(outp, encoding="utf-8") as fh:
+                for line in fh:
+                    parts = line.rstrip("\n").split("\t")
+                    if len(parts) >= 3:
+                        try:
+                            rows.append({"name": parts[0], "dps": float(parts[1]),
+                                         "ehp": float(parts[2]),
+                                         "type": parts[3] if len(parts) > 3 else ""})
+                        except ValueError:
+                            pass
+    finally:
+        for junk in (path, outp):
+            try:
+                os.remove(junk)
+            except OSError:
+                pass
     rows.sort(key=lambda r: r["dps"], reverse=True)
     return rows
 
@@ -408,16 +398,25 @@ def equip(xml_text, item_text, slot_name):
             break
     items.insert(idx, el)
     changed = False
-    for itemset in items.findall("ItemSet"):
-        for slot in itemset.findall("Slot"):
+    # активный набор определяется атрибутом Items/@activeItemSet
+    active_id = items.get("activeItemSet")
+    sets = items.findall("ItemSet")
+    active = None
+    for itemset in sets:
+        if active_id and itemset.get("id") == active_id:
+            active = itemset
+            break
+    if active is None and sets:
+        active = sets[0]
+    if active is not None:
+        for slot in active.findall("Slot"):
             if slot.get("name") == slot_name:
                 slot.set("itemId", new_id)
                 changed = True
-    if not changed:
-        # слот пустой — создаём его
-        for itemset in items.findall("ItemSet"):
-            slot = ET.SubElement(itemset, "Slot", {"name": slot_name, "itemId": new_id, "itemPbURL": ""})
-            changed = True
+    if not changed and active is not None:
+        # слот пустой — создаём его в активном наборе
+        ET.SubElement(active, "Slot", {"name": slot_name, "itemId": new_id, "itemPbURL": ""})
+        changed = True
     if not changed:
         raise RuntimeError(f"slot {slot_name} not found")
     return ET.tostring(root, encoding="unicode")
@@ -451,6 +450,11 @@ def _serialized(fn):
         with _LOCK:
             return fn(*args, **kwargs)
     return wrapper
+
+
+def calc(xml_text):
+    """Оставлено для совместимости: возвращает те же данные, что calc_and_capture."""
+    return calc_and_capture(xml_text)
 
 
 calc = _serialized(calc)
