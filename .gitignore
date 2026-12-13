@@ -11,3 +11,4 @@ data/applied.json
 data/builds/
 data/custom-build.xml
 *.tmp
+tmp/
