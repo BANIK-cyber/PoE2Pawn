@@ -141,6 +141,64 @@ def _support_candidates(build, xml_text):
     return out
 
 
+def support_swaps(build, xml_text):
+    """Список замен поддержек с позициями: [(pos, old, new, xml)]."""
+    group = int(build.get("mainSocketGroup") or 0)
+    support_names = _group_gem_names(xml_text, group)[1:]
+    cands = _support_candidates(build, xml_text)[:2]
+    out = []
+    runs = 0
+    for pos, old_name in enumerate(support_names):
+        for cand in cands:
+            if runs >= 8:
+                break
+            info = load_gems().get(cand) or {}
+            out.append((pos, old_name, cand, _swap_support(xml_text, group, pos, cand, info)))
+            runs += 1
+        if runs >= 8:
+            break
+    return out
+
+
+def _swap_support(xml_text, group, pos, cand, info):
+    def swap(root):
+        skills = [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
+        if not (1 <= group <= len(skills)):
+            return
+        gems = [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
+        if len(gems) <= pos + 1:
+            return
+        node = gems[pos + 1]
+        node.set("nameSpec", cand)
+        node.set("gemId", str(info.get("gemId") or ""))
+        node.set("skillId", str(info.get("skillId") or ""))
+        node.set("variantId", str(info.get("variant") or ""))
+
+    return _clone_with(xml_text, swap)
+
+
+def measure_supports(build, base, xml_text, workers: int = 4):
+    """Меряет только замены поддержек — быстро, для пошагового плана."""
+    base_dps = _dps(base)
+    if base_dps <= 0:
+        return []
+    swaps = support_swaps(build, xml_text)
+    if not swaps:
+        return []
+    calcs = calc_many([s[3] for s in swaps], workers=workers)
+    rows = []
+    for (pos, old, cand, _x), calc in zip(swaps, calcs):
+        dps = _dps(calc)
+        if dps <= 1:
+            continue
+        pct = (dps - base_dps) / base_dps * 100
+        if abs(pct) < 0.1:
+            continue
+        rows.append({"pos": pos, "old": old, "new": cand, "dps": pct})
+    rows.sort(key=lambda r: -r["dps"])
+    return rows
+
+
 def _clone_with(xml_text, mutate):
     root = ET.fromstring(xml_text)
     mutate(root)

@@ -302,3 +302,30 @@ footer#statusbar {
   font-size: 12.5px;
 }
 .mini { font-size: 10.5px; letter-spacing: 1.4px; color: var(--gold-dim); margin: 14px 0 8px; }
+
+.step-base {
+  color: var(--muted);
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 12px;
+  align-items: center;
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+.step-n {
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--gold-dim);
+  color: var(--gold);
+  font-size: 13px;
+}
+.step-text { font-weight: 600; }
+.step-eff { color: var(--green); font-size: 12.5px; margin-top: 2px; }
