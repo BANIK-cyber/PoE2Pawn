@@ -31,11 +31,40 @@ MOD_POOL = [
      "#% increased Elemental Damage", 20, {"elemental", "lightning", "cold", "fire"}),
     ("20% increased Area of Effect", "+20% к области",
      "#% increased Area of Effect", 10, {"area"}),
+    ("40% increased Cold Damage", "+40% к урону холодом",
+     "#% increased Cold Damage", 35, {"cold"}),
+    ("40% increased Fire Damage", "+40% к урону огнём",
+     "#% increased Fire Damage", 35, {"fire"}),
+    ("35% increased Chaos Damage", "+35% к урону хаосом",
+     "#% increased Chaos Damage", 30, {"chaos"}),
+    ("35% increased Physical Damage", "+35% к физическому урону",
+     "#% increased Physical Damage", 30, {"physical"}),
+    ("20% increased Attack Speed", "+20% к скорости атаки",
+     "#% increased Attack Speed", 15, {"attack"}),
 ]
 
 def _all_mods(build):
-    """Меряем весь пул: пусть PoB решает, что сильнее, а не эвристика по тегам."""
-    return list(MOD_POOL)
+    """До 10 самых релевантных модов по тегам скилла — чтобы не раздувать время."""
+    gems = load_gems()
+    info = gems.get(build.get("mainSkill") or "") or {}
+    tags = {t.lower() for t in (info.get("tags") or [])}
+    if not tags:
+        return list(MOD_POOL[:10])
+    scored = []
+    for i, mod in enumerate(MOD_POOL):
+        overlap = len(mod[4] & tags)
+        scored.append((overlap, i, mod))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    picked = [m for _, _, m in scored[:10]]
+    # общие моды полезны любому билду
+    for mod in MOD_POOL:
+        if len(picked) >= 10:
+            break
+        if mod not in picked and mod[2] in ("#% increased Spell Damage",
+                                            "#% increased Elemental Damage",
+                                            "#% increased Critical Damage Bonus"):
+            picked.append(mod)
+    return picked
 
 
 def load_gems():
@@ -78,6 +107,43 @@ def _main_gem_index(gems, main_skill=None):
 
 def _group_gem_names(xml_text, group):
     return [g.get("nameSpec") for g in _group_gems(xml_text, group)]
+
+
+def _group_gems_classified(build, xml_text, group):
+    """Делит камни группы на основной скилл и поддержки по данным gems.json.
+
+    Возвращает (main_xml_index, [(xml_index, name), ...]).
+    Позиция в XML — реальный индекс элемента, а не «всё после первого».
+    """
+    gems = load_gems()
+    nodes = _group_gems(xml_text, group)
+    classified = []
+    for idx, node in enumerate(nodes):
+        name = node.get("nameSpec") or ""
+        info = gems.get(name) or {}
+        kind = info.get("kind")
+        if kind is None:
+            # неизвестный камень: поддержкой считаем всё, кроме имени основного скилла
+            kind = "skill" if name == build.get("mainSkill") else "support"
+        classified.append((idx, name, kind))
+
+    main_idx = None
+    main_skill = build.get("mainSkill")
+    for idx, name, kind in classified:
+        if kind == "skill" and name == main_skill:
+            main_idx = idx
+            break
+    if main_idx is None:
+        for idx, name, kind in classified:
+            if kind == "skill":
+                main_idx = idx
+                break
+    if main_idx is None:
+        main_idx = _main_gem_index(nodes, main_skill)
+
+    supports = [(idx, name) for idx, name, kind in classified
+                if kind == "support" and idx != main_idx]
+    return main_idx, supports
 
 
 def _with_item(xml_text, item_text, slot):
@@ -130,33 +196,33 @@ def _support_candidates(build, xml_text):
 def support_swaps(build, xml_text):
     """Список замен поддержек с позициями: [(pos, old, new, xml)]."""
     group = int(build.get("mainSocketGroup") or 0)
-    gems_now = _group_gems(xml_text, group)
-    main_idx = _main_gem_index(gems_now, build.get("mainSkill"))
-    support_names = [g.get("nameSpec") for i, g in enumerate(gems_now) if i != main_idx]
+    _main_idx, supports = _group_gems_classified(build, xml_text, group)
     cands = _support_candidates(build, xml_text)[:2]
     out = []
     runs = 0
-    for pos, old_name in enumerate(support_names):
+    for xml_index, old_name in supports:
         for cand in cands:
             if runs >= 8:
                 break
             info = load_gems().get(cand) or {}
-            out.append((pos, old_name, cand, _swap_support(xml_text, group, pos, cand, info)))
+            out.append((xml_index, old_name, cand,
+                        _swap_support(xml_text, group, xml_index, cand, info)))
             runs += 1
         if runs >= 8:
             break
     return out
 
 
-def _swap_support(xml_text, group, pos, cand, info):
+def _swap_support(xml_text, group, xml_index, cand, info):
+    """Меняет камень по реальному индексу в списке Gem группы."""
     def swap(root):
         skills = [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
         if not (1 <= group <= len(skills)):
             return
         gems = [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
-        if len(gems) <= pos + 1:
+        if xml_index >= len(gems):
             return
-        node = gems[pos + 1]
+        node = gems[xml_index]
         node.set("nameSpec", cand)
         node.set("gemId", str(info.get("gemId") or ""))
         node.set("skillId", str(info.get("skillId") or ""))
@@ -175,14 +241,14 @@ def measure_supports(build, base, xml_text, workers: int = 4):
         return []
     calcs = calc_many([s[3] for s in swaps], workers=workers)
     rows = []
-    for (pos, old, cand, _x), calc in zip(swaps, calcs):
+    for (xml_index, old, cand, _x), calc in zip(swaps, calcs):
         dps = _dps(calc)
         if dps <= 1:
             continue
         pct = (dps - base_dps) / base_dps * 100
         if abs(pct) < 0.1:
             continue
-        rows.append({"pos": pos, "old": old, "new": cand, "dps": pct})
+        rows.append({"pos": xml_index, "old": old, "new": cand, "dps": pct})
     rows.sort(key=lambda r: -r["dps"])
     return rows
 
@@ -193,7 +259,7 @@ def _clone_with(xml_text, mutate):
     return ET.tostring(root, encoding="unicode")
 
 
-def measure(build, base, xml_path, workers: int = 4, xml_text=None):
+def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = "dps"):
     """Возвращает строки вариантов; формат как у PowerShell-версии."""
     base_dps = _dps(base)
     base_ehp = float(base.get("ehp", 0))
@@ -203,12 +269,13 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
     xml = xml_text if xml_text is not None else _read(xml_path)
     jobs = []  # (kind, meta, xml)
 
-    # моды на кольцах и амулете
+    # моды проверяем на каждом слоте отдельно: один и тот же мод на кольце 1
+    # и на кольце 2 может дать разный прирост
     for slot in ("Ring 1", "Ring 2", "Amulet"):
         it = build["slots"].get(slot)
         if not it:
             continue
-    for mod, name, stat, mn, _tags in _all_mods(build):
+        for mod, name, stat, mn, _tags in _all_mods(build):
             text = it["pobText"].rstrip() + "\n" + mod
             jobs.append(("mod", {"name": name, "slot": slot, "stat": stat, "min": mn},
                          _with_item(xml, text, slot)))
@@ -240,26 +307,24 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
     jobs.append(("gem", {"name": "уровень основного гема +1", "slot": None,
                          "stat": "", "min": None}, _clone_with(xml, bump_gem)))
 
-    # замены поддержек по позициям (2 лучших кандидата, максимум 8 прогонов)
-    gems_now = _group_gems(xml, group)
-    main_idx = _main_gem_index(gems_now, main_skill)
-    support_names = [g.get("nameSpec") for i, g in enumerate(gems_now) if i != main_idx]
+    # замены поддержек по реальным индексам камней (2 кандидата, максимум 8 прогонов)
+    _main_idx, supports = _group_gems_classified(build, xml, group)
     cands = _support_candidates(build, xml)[:2]
     runs = 0
-    for pos, old_name in enumerate(support_names):
+    for xml_index, old_name in supports:
         for cand in cands:
             if runs >= 8:
                 break
             info = load_gems().get(cand) or {}
 
-            def swap(root, pos=pos, cand=cand, info=info):
+            def swap(root, xml_index=xml_index, cand=cand, info=info):
                 skills = [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
                 if not (1 <= group <= len(skills)):
                     return
                 gems = [g for g in skills[group - 1] if g.tag.split("}")[-1] == "Gem"]
-                if len(gems) <= pos + 1:
+                if xml_index >= len(gems):
                     return
-                node = gems[pos + 1]
+                node = gems[xml_index]
                 node.set("nameSpec", cand)
                 node.set("gemId", str(info.get("gemId") or ""))
                 node.set("skillId", str(info.get("skillId") or ""))
@@ -326,6 +391,14 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None):
         out.append({
             "label": label, "dps": a["dps"], "ehp": a["ehp"],
             "stat": a["stat"], "min": a["min"], "cat": a["cat"], "kind": a["kind"],
+            "best_slot": a.get("best") or (slots[0] if slots else None),
         })
-    out.sort(key=lambda r: (-r["dps"], r["label"]))
+
+    # режим сортировки: чистый урон, баланс или защита
+    if mode == "balanced":
+        out.sort(key=lambda r: (-(r["dps"] + r["ehp"] * 0.35), r["label"]))
+    elif mode == "defense":
+        out.sort(key=lambda r: (-(r["ehp"] + r["dps"] * 0.25), r["label"]))
+    else:
+        out.sort(key=lambda r: (-r["dps"], r["label"]))
     return out
