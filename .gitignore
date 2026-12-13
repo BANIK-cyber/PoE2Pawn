@@ -1,7 +1,6 @@
 ﻿__pycache__/
 *.pyc
-ui/node_modules/
-ui/
+.pytest_cache/
 data/*.log
 data/*.log.1
 data/prices.json
