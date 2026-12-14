@@ -104,3 +104,19 @@ def test_dev_does_not_depend_on_trade(client, monkeypatch):
     body = r.json()
     assert body["ok"] is True
     assert body["rows"] == []
+
+
+def test_doctor_survives_broken_sources(client, monkeypatch):
+    """Трейд, дерево и dev могут падать — doctor отдаёт то, что есть."""
+    def boom(*a, **k):
+        raise RuntimeError("source is down")
+
+    monkeypatch.setattr(mainmod, "get_dev", boom)
+    monkeypatch.setattr(mainmod, "get_advisor", boom)
+    monkeypatch.setattr(mainmod, "get_tree", boom)
+    r = client.get("/api/doctor?deep=1")
+    body = r.json()
+    assert r.status_code == 200
+    assert body["ok"] is True
+    assert 0 <= body["score"] <= 100
+    assert body["notes"], "должно быть сказано, чего не хватает"

@@ -346,3 +346,23 @@ footer#statusbar {
 .sum-card .v { font-size: 20px; margin-top: 3px; font-variant-numeric: tabular-nums; }
 .sum-card .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
 .sum-card.empty .v { color: var(--muted); font-size: 14px; }
+
+.doctor {
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 12px 15px;
+  margin-bottom: 16px;
+}
+.doc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.doc-title { font-family: Georgia, serif; color: var(--gold); font-size: 18px; }
+.doc-score { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.doc-score .num { font-size: 34px; font-variant-numeric: tabular-nums; }
+.doc-score .lbl { color: var(--muted); font-size: 12px; }
+.doc-block { margin-top: 10px; }
+.doc-block h4 { margin: 0 0 6px; font-size: 10.5px; letter-spacing: 1.2px; color: var(--gold-dim); text-transform: uppercase; }
+.doc-prob { padding: 5px 0; border-bottom: 1px dashed rgba(255,255,255,.05); font-size: 13px; }
+.doc-act { padding: 8px 11px; border-left: 3px solid var(--gold-dim); border-radius: 0 8px 8px 0; background: rgba(255,255,255,.02); margin-bottom: 6px; }
+.doc-act .t { font-weight: 600; }
+.doc-act .g { color: var(--green); }
+.doc-note { color: var(--muted); font-size: 12px; margin-top: 6px; }

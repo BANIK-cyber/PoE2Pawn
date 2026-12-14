@@ -15,7 +15,8 @@ from . import (parser, build as buildmod, advice as advicemod, combat as combatm
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
                trade as trademod, history as historymod, baserebuild, applied as appliedmod,
                overlay as overlaymod, itemcompare,
-               settings as settingsmod, applog, economy as economymod)
+               settings as settingsmod, applog, economy as economymod,
+               doctor as doctormod)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -804,6 +805,49 @@ def get_advisor(budget: float | None = None, currency: str = "divine", mode: str
         return {"ok": True, **result, "budget": budget, "currency": currency, "mode": mode}
 
     return _cached(f"advisor|{budget}|{currency}|{mode}", compute)
+
+
+@app.get("/api/doctor")
+def get_doctor(deep: int = 0, budget: float = 1.0):
+    """Build Doctor: сводка здоровья билда и три главных действия."""
+    b, xml, calc = _effective()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+
+    advice = advicemod.build_advice(b)
+
+    def _peek(name):
+        key = _cache_key(name)
+        if key and key in _heavy_cache:
+            return _heavy_cache[key]
+        return None
+
+    dev_rows = None
+    tree_nodes = None
+    advisor_data = None
+
+    if deep:
+        try:
+            dev_rows = (get_dev() or {}).get("rows")
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("doctor/dev", e)
+        try:
+            tree_nodes = (get_tree() or {}).get("nodes")
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("doctor/tree", e)
+        try:
+            advisor_data = get_advisor(budget=budget, mode="value")
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("doctor/advisor", e)
+    else:
+        dev_rows = (_peek("dev") or {}).get("rows")
+        tree_nodes = (_peek("tree") or {}).get("nodes")
+        advisor_data = _peek(f"advisor|{budget}|divine|value")
+
+    report = doctormod.build_report(
+        advice, dev_rows=dev_rows, tree_nodes=tree_nodes,
+        advisor_data=advisor_data, calc=calc)
+    return {"ok": True, **report, "deep": bool(deep)}
 
 
 @app.post("/api/is-item")
