@@ -36,10 +36,10 @@ from corepy.store import config  # noqa: E402
 def clean_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(rates, "_cache", {"rate": None, "saved": None, "source": None})
     monkeypatch.setattr(rates, "_cache_path", lambda: str(tmp_path / "rate.json"))
-    yield
+    return
 
 
-def test_rate_uses_network_and_caches(monkeypatch, tmp_path):
+def test_rate_uses_network_and_caches(monkeypatch):
     calls = {"n": 0}
     leagues = []
 
@@ -91,7 +91,7 @@ def test_rate_parses_trade_offers(monkeypatch):
                      "item": {"currency": "divine", "amount": 1}}]}},
             }}
 
-    monkeypatch.setattr(rates.requests, "post", lambda *a, **k: FakeResp())
+    monkeypatch.setattr(rates.requests, "post", lambda *_args, **_kwargs: FakeResp())
     assert rates._fetch_trade("League") == pytest.approx(190.0)
 
 

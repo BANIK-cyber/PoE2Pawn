@@ -23,7 +23,7 @@ PAGES = [
     "Ruby", "Emerald", "Sapphire", "Diamond",
 ]
 
-BLOCK = re.compile(r'class="(explicitMod|implicitMod|runeMod)"[^>]*>(.*?)</div>', re.S)
+BLOCK = re.compile(r'class="(explicitMod|implicitMod|runeMod)"[^>]*>(.*?)</div>', re.DOTALL)
 TAG = re.compile(r"<[^>]+>")
 # диапазоны вида 40—60 и одиночные числа
 RANGE = re.compile(r"\d+(?:\.\d+)?(?:\s*[—\-–]\s*\d+(?:\.\d+)?)?")
@@ -34,8 +34,7 @@ def normalize(text):
     t = t.replace("&#39;", "'").replace("&quot;", '"').replace("&amp;", "&")
     t = t.replace("\u2014", "-").replace("\u2013", "-")
     t = re.sub(r"\s+", " ", t).strip()
-    t = RANGE.sub("#", t)
-    return t
+    return RANGE.sub("#", t)
 
 
 def sample(template):
@@ -45,10 +44,7 @@ def sample(template):
 
 def covered(template):
     s = sample(template)
-    for _, pattern in parser.STAT_RULES:
-        if re.search(pattern, s):
-            return True
-    return False
+    return any(re.search(pattern, s) for _, pattern in parser.STAT_RULES)
 
 
 def main():
@@ -84,7 +80,7 @@ def main():
     covered_list = [m for m in uniq if covered(m)]
     missed = [m for m in uniq if not covered(m)]
     key = re.compile(r"Life|Energy Shield|Resistance|Armour|Evasion|Strength|Dexterity|"
-                     r"Intelligence|Spirit|Mana|Block|Shield", re.I)
+                     r"Intelligence|Spirit|Mana|Block|Shield", re.IGNORECASE)
     relevant = [m for m in missed if key.search(m)]
     print()
     print(f"всего формулировок: {len(uniq)}")
