@@ -276,7 +276,11 @@ footer#statusbar {
   border-bottom: 1px solid rgba(255,255,255,.05);
 }
 .diff-table th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 1px; }
-.diff-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.diff-table th.num, .diff-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* таблица «Было → Стало»: заголовки и числа в одних колонках */
+.whatif .diff-table { max-width: 640px; width: 100%; }
+.whatif .diff-table th:first-child, .whatif .diff-table td:first-child { width: 42%; }
 .plus { color: var(--green); }
 .minus { color: var(--red); }
 
