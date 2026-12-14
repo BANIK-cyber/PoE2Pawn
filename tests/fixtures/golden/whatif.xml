@@ -1,0 +1,22 @@
+<PathOfBuilding2>
+  <Build className="Witch" level="84" mainSocketGroup="1"/>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Test Ring
+Prismatic Ring
+--------
++50 to maximum Life
++30% to Fire Resistance</Item>
+    <ItemSet id="1" title="Default">
+      <Slot name="Ring 1" itemId="1"/>
+    </ItemSet>
+  </Items>
+  <Skills>
+    <SkillSet>
+      <Skill enabled="true">
+        <Gem nameSpec="Lightning Bolt" gemId="s" skillId="s" variantId="" level="18"/>
+        <Gem nameSpec="Spell Cascade" gemId="a" skillId="a" variantId="" level="18"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+</PathOfBuilding2>

@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "slot": "Ring 1",
+      "item": "Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life",
+      "name": "Test Ring"
+    },
+    {
+      "slot": "Amulet",
+      "item": "Rarity: RARE\nTest Amulet\n--------\n+20 to maximum Life",
+      "name": "Test Amulet"
+    }
+  ],
+  "add": {
+    "slot": "Ring 1",
+    "item": "Rarity: RARE\nNew Ring\n--------\n+10 to maximum Life",
+    "name": "New Ring",
+    "items": [
+      {
+        "slot": "Amulet",
+        "item": "Rarity: RARE\nTest Amulet\n--------\n+20 to maximum Life",
+        "name": "Test Amulet"
+      },
+      {
+        "slot": "Ring 1",
+        "item": "Rarity: RARE\nNew Ring\n--------\n+10 to maximum Life",
+        "name": "New Ring"
+      }
+    ]
+  },
+  "remove_by_slot": {
+    "slot": "Ring 1",
+    "items": [
+      {
+        "slot": "Amulet",
+        "item": "Rarity: RARE\nTest Amulet\n--------\n+20 to maximum Life",
+        "name": "Test Amulet"
+      }
+    ]
+  },
+  "remove_all": {
+    "items": []
+  }
+}

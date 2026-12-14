@@ -1,0 +1,9 @@
+{
+  "stats": {
+    "# to maximum Life": "explicit.stat_3299347043",
+    "#% to Fire Resistance": "explicit.stat_3372524247",
+    "#% to Lightning Resistance": "explicit.stat_1671376347",
+    "#% increased Cast Speed": "explicit.stat_2891184298",
+    "+#% total Elemental Resistance": "pseudo.pseudo_total_elemental_resistance"
+  }
+}

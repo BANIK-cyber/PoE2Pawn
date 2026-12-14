@@ -1,0 +1,28 @@
+<PathOfBuilding2>
+  <Build className="REF_BUILD" level="90" mainSocketGroup="1"/>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+REF_WEAPON
+WEAPON1_REF
+--------
++10 to maximum Life</Item>
+    <Item id="2">Rarity: RARE
+REF_RING
+RING1_REF
+--------
++10 to maximum Life</Item>
+    <ItemSet id="1" title="Default">
+      <Slot name="Weapon 1" itemId="1"/>
+      <Slot name="Ring 1" itemId="2"/>
+    </ItemSet>
+  </Items>
+  <Skills>
+    <SkillSet>
+      <Skill enabled="true">
+        <Gem nameSpec="Lightning Bolt" gemId="s" skillId="s" variantId="" level="18"/>
+        <Gem nameSpec="SUPPORT_REF" gemId="a" skillId="a" variantId="" level="18"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="1"><Spec nodes="TREE_REF"/></Tree>
+</PathOfBuilding2>

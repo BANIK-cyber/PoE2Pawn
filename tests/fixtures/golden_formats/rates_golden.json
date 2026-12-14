@@ -1,0 +1,71 @@
+{
+  "manual_rate": 42.0,
+  "status_manual": {
+    "rate": 42.0,
+    "source": "manual"
+  },
+  "get_rate_manual": 42.0,
+  "status_cache": {
+    "rate": 150.0,
+    "source": "trade-exchange"
+  },
+  "get_rate_cache": 150.0,
+  "cache_without_source": {
+    "rate": 100.0,
+    "savedAt": "2026-12-14T11:30:00"
+  },
+  "status_cache_without_source": {
+    "rate": 100.0,
+    "source": "cache"
+  },
+  "get_rate_cache_without_source": 100.0,
+  "stale_cache": {
+    "rate": 80.0,
+    "source": "poe2scout",
+    "savedAt": "2026-12-14T09:00:00"
+  },
+  "stale_fetch": {
+    "rate": 120.0,
+    "source": "poe2scout"
+  },
+  "stale_rewritten": {
+    "rate": 120.0,
+    "source": "poe2scout",
+    "savedAt": "2026-12-14T12:00:00"
+  },
+  "status_after_stale_refresh": {
+    "rate": 120.0,
+    "source": "poe2scout"
+  },
+  "broken_cache_text": "{не json",
+  "broken_fetch": {
+    "rate": 90.0,
+    "source": "trade-exchange"
+  },
+  "broken_rewritten": {
+    "rate": 90.0,
+    "source": "trade-exchange",
+    "savedAt": "2026-12-14T12:00:00"
+  },
+  "status_after_broken_refresh": {
+    "rate": 90.0,
+    "source": "trade-exchange"
+  },
+  "status_unavailable": {
+    "rate": 0,
+    "source": "unavailable"
+  },
+  "get_rate_unavailable": 0.0,
+  "fetch_rate_trade": {
+    "rate": 150.0,
+    "source": "trade-exchange"
+  },
+  "fetch_rate_scout": {
+    "rate": 90.0,
+    "source": "poe2scout"
+  },
+  "fetch_rate_none": {
+    "rate": null,
+    "source": null
+  }
+}

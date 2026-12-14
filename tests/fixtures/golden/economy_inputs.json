@@ -1,0 +1,289 @@
+{
+  "rate": 200,
+  "to_divine": {
+    "divine": {"amount": 2.5, "currency": "Divine", "rate": 200},
+    "chaos": {"amount": 400, "currency": "chaos", "rate": 200},
+    "chaos_without_rate": {"amount": 400, "currency": "chaos", "rate": 0},
+    "chaos_negative_rate": {"amount": 400, "currency": "chaos", "rate": -1},
+    "unknown_currency": {"amount": 5, "currency": "exalted", "rate": 200},
+    "zero": {"amount": 0, "currency": "divine", "rate": 200},
+    "negative": {"amount": -1, "currency": "divine", "rate": 200},
+    "non_numeric": {"amount": "abc", "currency": "divine", "rate": 200},
+    "none_amount": {"amount": null, "currency": "divine", "rate": 200},
+    "empty_currency": {"amount": 5, "currency": "", "rate": 200},
+    "none_currency": {"amount": 5, "currency": null, "rate": 200}
+  },
+  "resistance_filter": {
+    "none": {"res_sum": null, "keep_ratio": 0.75, "threshold": 30.0},
+    "below": {"res_sum": 29.9, "keep_ratio": 0.75, "threshold": 30.0},
+    "at_threshold": {"res_sum": 30.0, "keep_ratio": 0.75, "threshold": 30.0},
+    "zero": {"res_sum": 0.0, "keep_ratio": 0.75, "threshold": 30.0},
+    "negative": {"res_sum": -5.0, "keep_ratio": 0.75, "threshold": 0.0},
+    "normal": {"res_sum": 100.0, "keep_ratio": 0.75, "threshold": 30.0},
+    "custom": {"res_sum": 80.0, "keep_ratio": 0.5, "threshold": 10.0},
+    "rounding": {"res_sum": 30.1, "keep_ratio": 0.75, "threshold": 30.0}
+  },
+  "build_candidates": {
+    "default": {
+      "limit": 6,
+      "slots": {
+        "Ring 1": {"stats": {"fire": 30.0, "cold": 20.0, "light": 10.0}},
+        "Amulet": {"stats": {}}
+      },
+      "rows": [
+        {"kind": "mod", "label": "+40% к урону молнии", "dps": 7.0, "ehp": 0.5, "stat": "#% increased Lightning Damage", "min": 35, "best_slot": "кольцо 1"},
+        {"kind": "mod", "label": "+25% к скорости каста", "dps": 9.5, "ehp": 0.0, "stat": "#% increased Cast Speed", "min": 25, "best_slot": "кольцо 2"},
+        {"kind": "mod", "label": "+1 к камням молнии", "dps": 4.0, "ehp": 0.0, "stat": "# to Level of all Lightning Skills", "min": 1, "best_slot": "амулет"},
+        {"kind": "support", "label": "x → y", "dps": 50.0, "stat": "#% increased Damage", "min": 10, "best_slot": "кольцо 1"},
+        {"kind": "mod", "label": "без стата", "dps": 4.0, "min": 10, "best_slot": "кольцо 1"},
+        {"kind": "mod", "label": "без слота", "dps": 4.0, "stat": "#% increased Damage", "min": 10},
+        {"kind": "mod", "label": "неизвестный слот", "dps": 4.0, "stat": "#% increased Damage", "min": 10, "best_slot": "пояс"},
+        {"kind": "mod", "label": "нулевой минимум", "dps": 4.0, "stat": "#% increased Damage", "min": 0, "best_slot": "кольцо 1"},
+        {"kind": "mod", "label": "без dps", "dps": 0.0, "ehp": 1.0, "stat": "#% increased Damage", "min": 5, "best_slot": "амулет"}
+      ]
+    },
+    "limit_two": {
+      "limit": 2,
+      "slots": {
+        "Ring 1": {"stats": {"fire": 30.0, "cold": 20.0, "light": 10.0}},
+        "Amulet": {"stats": {}}
+      },
+      "rows": [
+        {"kind": "mod", "label": "первый", "dps": 7.0, "ehp": 0.5, "stat": "#% increased Lightning Damage", "min": 35, "best_slot": "кольцо 1"},
+        {"kind": "mod", "label": "второй", "dps": 9.5, "ehp": 0.0, "stat": "#% increased Cast Speed", "min": 25, "best_slot": "кольцо 2"},
+        {"kind": "mod", "label": "третий", "dps": 4.0, "ehp": 0.0, "stat": "# to Level of all Lightning Skills", "min": 1, "best_slot": "амулет"}
+      ]
+    }
+  },
+  "apply_metrics": {
+    "minimal_no_price": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +10% урона",
+        "dps": 10.0,
+        "ehp": 0.0,
+        "price": null
+      }
+    },
+    "zero_price": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +10% урона",
+        "dps": 10.0,
+        "ehp": 1.0,
+        "price": {"text": "0 divine", "median": 0, "currency": "divine", "url": null}
+      }
+    },
+    "missing_price_source_kept": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +10% урона",
+        "dps": 10.0,
+        "price_source": "trade"
+      }
+    },
+    "divine": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +20% урона",
+        "dps": 20.0,
+        "ehp": 0.0,
+        "price": {"text": "0.8 divine", "median": 0.8, "currency": "divine", "url": "https://example/divine"}
+      }
+    },
+    "chaos": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +20% урона",
+        "dps": 20.0,
+        "ehp": 0.0,
+        "price": {"text": "400 chaos", "median": 400.0, "currency": "chaos", "url": "https://example/chaos"}
+      }
+    },
+    "chaos_without_rate": {
+      "rate": 0,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +20% урона",
+        "dps": 20.0,
+        "price": {"text": "400 chaos", "median": 400.0, "currency": "chaos", "url": "https://example/chaos"}
+      }
+    },
+    "unknown_currency": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +20% урона",
+        "dps": 20.0,
+        "price": {"text": "5 exalted", "median": 5.0, "currency": "exalted", "url": "https://example/exalted"}
+      }
+    },
+    "zero_dps": {
+      "rate": 200,
+      "cand": {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · защита",
+        "dps": 0.0,
+        "ehp": 5.0,
+        "price": {"text": "1 divine", "median": 1.0, "currency": "divine", "url": "https://example/zero"}
+      }
+    }
+  },
+  "rank_candidates": [
+    {
+      "slot": "кольцо 1",
+      "label": "кольцо 1 · +20% урона",
+      "dps_gain": 20.0,
+      "ehp_gain": 0.0,
+      "dps_per_divine": 40.0
+    },
+    {
+      "slot": "кольцо 2",
+      "label": "кольцо 2 · +15% урона",
+      "dps_gain": 15.0,
+      "ehp_gain": 10.0,
+      "dps_per_divine": 60.0
+    },
+    {
+      "slot": "амулет",
+      "label": "амулет · +30% урона",
+      "dps_gain": 30.0,
+      "ehp_gain": 5.0,
+      "dps_per_divine": null
+    },
+    {
+      "slot": "кольцо 1",
+      "label": "кольцо 1 · +10% урона и защита",
+      "dps_gain": 10.0,
+      "ehp_gain": 20.0,
+      "dps_per_divine": 5.0
+    }
+  ],
+  "summary_cases": {
+    "candidates": [
+      {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +20% урона",
+        "dps_gain": 20.0,
+        "ehp_gain": 0.0,
+        "dps_per_divine": 40.0,
+        "trade_url": "https://example/a"
+      },
+      {
+        "slot": "кольцо 2",
+        "label": "кольцо 2 · +15% урона",
+        "dps_gain": 15.0,
+        "ehp_gain": 10.0,
+        "dps_per_divine": 60.0,
+        "trade_url": "https://example/b"
+      },
+      {
+        "slot": "амулет",
+        "label": "амулет · +30% урона",
+        "dps_gain": 30.0,
+        "ehp_gain": 5.0,
+        "dps_per_divine": null,
+        "trade_url": "https://example/c"
+      },
+      {
+        "slot": "кольцо 1",
+        "label": "кольцо 1 · +10% урона и защита",
+        "dps_gain": 10.0,
+        "ehp_gain": 20.0,
+        "dps_per_divine": 5.0,
+        "trade_url": "https://example/d"
+      }
+    ],
+    "empty": []
+  },
+  "advisor_candidates": [
+    {
+      "slot": "кольцо 1",
+      "label": "кольцо 1 · +20% урона",
+      "dps": 20.0,
+      "ehp": 0.0,
+      "stat": "#% increased Damage",
+      "min": 10,
+      "cat": "accessory.ring",
+      "dps_gain": 20.0,
+      "ehp_gain": 0.0,
+      "price_available": true,
+      "price_value": 0.5,
+      "currency": "divine",
+      "trade_url": "https://example/1",
+      "price_source": "trade",
+      "price_divine": 0.5,
+      "dps_per_divine": 40.0,
+      "per_currency": 40.0,
+      "divine": 0.5,
+      "price": {"text": "0.5 divine", "median": 0.5, "currency": "divine", "url": "https://example/1"}
+    },
+    {
+      "slot": "кольцо 2",
+      "label": "кольцо 2 · +15% урона",
+      "dps": 15.0,
+      "ehp": 10.0,
+      "stat": "#% increased Damage",
+      "min": 10,
+      "cat": "accessory.ring",
+      "dps_gain": 15.0,
+      "ehp_gain": 10.0,
+      "price_available": true,
+      "price_value": 0.25,
+      "currency": "divine",
+      "trade_url": "https://example/2",
+      "price_source": "trade",
+      "price_divine": 0.25,
+      "dps_per_divine": 60.0,
+      "per_currency": 60.0,
+      "divine": 0.25,
+      "price": {"text": "0.25 divine", "median": 0.25, "currency": "divine", "url": "https://example/2"}
+    },
+    {
+      "slot": "амулет",
+      "label": "амулет · +30% урона",
+      "dps": 30.0,
+      "ehp": 5.0,
+      "stat": "#% increased Damage",
+      "min": 10,
+      "cat": "accessory.amulet",
+      "dps_gain": 30.0,
+      "ehp_gain": 5.0,
+      "price_available": true,
+      "price_value": 10.0,
+      "currency": "divine",
+      "trade_url": "https://example/3",
+      "price_source": "trade",
+      "price_divine": 10.0,
+      "dps_per_divine": 3.0,
+      "per_currency": 3.0,
+      "divine": 10.0,
+      "price": {"text": "10 divine", "median": 10.0, "currency": "divine", "url": "https://example/3"}
+    }
+  ],
+  "unpriced_candidates": [
+    {
+      "slot": "кольцо 1",
+      "label": "кольцо 1 · +20% урона",
+      "dps_gain": 20.0,
+      "ehp_gain": 0.0,
+      "price_divine": null,
+      "dps_per_divine": null,
+      "price": {"text": "нет", "median": null, "currency": "divine", "url": null}
+    }
+  ],
+  "advisor_cases": {
+    "value_budget": {"source": "main", "budget": 1, "mode": "value", "rate": 200},
+    "value_no_budget": {"source": "main", "budget": null, "mode": "value", "rate": 200},
+    "dps_mode": {"source": "main", "budget": null, "mode": "dps", "rate": 200},
+    "budget_zero": {"source": "main", "budget": 0, "mode": "value", "rate": 200},
+    "rate_zero": {"source": "main", "budget": null, "mode": "value", "rate": 0},
+    "empty": {"source": "empty", "budget": null, "mode": "value", "rate": 200},
+    "unpriced": {"source": "unpriced", "budget": null, "mode": "value", "rate": 200}
+  }
+}

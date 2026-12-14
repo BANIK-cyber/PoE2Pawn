@@ -1,0 +1,43 @@
+<PathOfBuilding2>
+  <Build className="Witch" ascendClassName="Blood Mage" level="84" mainSocketGroup="1"/>
+  <PlayerStat stat="Life" value="1500"/>
+  <PlayerStat stat="EnergyShield" value="500"/>
+  <PlayerStat stat="Armour" value="500"/>
+  <PlayerStat stat="Evasion" value="100"/>
+  <PlayerStat stat="FireResist" value="75"/>
+  <PlayerStat stat="ColdResist" value="75"/>
+  <PlayerStat stat="LightningResist" value="75"/>
+  <PlayerStat stat="ChaosResist" value="40"/>
+  <PlayerStat stat="TotalEHP" value="4000"/>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+Test Ring
+Prismatic Ring
+--------
++50 to maximum Life
++40% to Fire Resistance</Item>
+    <Item id="2">Rarity: RARE
+Test Helm
+Expert Vaal Mask
+--------
+Armour: 120
+Energy Shield: 45
+--------
++60 to maximum Life
+30% reduced Attribute Requirements
++30% to Cold Resistance
+15% increased Energy Shield</Item>
+    <ItemSet id="1" title="Default">
+      <Slot name="Ring 1" itemId="1"/>
+      <Slot name="Helmet" itemId="2"/>
+    </ItemSet>
+  </Items>
+  <Skills>
+    <SkillSet>
+      <Skill enabled="true">
+        <Gem nameSpec="Lightning Bolt" gemId="s" skillId="s" variantId="" level="18"/>
+        <Gem nameSpec="Spell Cascade" gemId="a" skillId="a" variantId="" level="18"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+</PathOfBuilding2>

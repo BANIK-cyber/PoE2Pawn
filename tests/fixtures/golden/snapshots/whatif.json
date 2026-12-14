@@ -1,0 +1,772 @@
+{
+  "apply_changes.item": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <Item id=\"2\">\nRarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life\n</Item><ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"2\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.minimal_empty": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": []
+  },
+  "apply_changes.mixed": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <Item id=\"2\">\nRarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance\n40% increased Lightning Damage\n</Item><ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"2\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Concentrated Area\" gemId=\"\" skillId=\"\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "40% increased Lightning Damage"
+      },
+      {
+        "kind": "support",
+        "old": "Spell Cascade",
+        "new": "Concentrated Area"
+      }
+    ],
+    "errors": [
+      {
+        "index": 2,
+        "error": "неизвестное изменение: spell_swap"
+      }
+    ]
+  },
+  "apply_changes.mod_by_label": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <Item id=\"2\">\nRarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance\n40% increased Lightning Damage\n</Item><ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"2\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "+40% к урону молнии"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.mod_by_stat": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <Item id=\"2\">\nRarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance\n25% increased Cast Speed\n</Item><ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"2\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "#% increased Cast Speed"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.mod_direct": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <Item id=\"2\">\nRarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance\n40% increased Lightning Damage\n</Item><ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"2\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "40% increased Lightning Damage"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.mod_unknown": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "не понял мод: нет такого"
+      }
+    ]
+  },
+  "apply_changes.mod_without_slot": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "'slot'"
+      }
+    ]
+  },
+  "apply_changes.no_kind": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "неизвестное изменение: ?"
+      }
+    ]
+  },
+  "apply_changes.null_changes": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": []
+  },
+  "apply_changes.support_bad_group": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "поддержка «Spell Cascade» не найдена в группе 5"
+      }
+    ]
+  },
+  "apply_changes.support_by_name": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Concentrated Area\" gemId=\"\" skillId=\"\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "support",
+        "old": "Spell Cascade",
+        "new": "Concentrated Area"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.support_by_pos": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\" />\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\" />\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\" />\n        <Gem nameSpec=\"Concentrated Area\" gemId=\"\" skillId=\"\" variantId=\"\" level=\"18\" />\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>",
+    "applied": [
+      {
+        "kind": "support",
+        "old": null,
+        "new": "Concentrated Area"
+      }
+    ],
+    "errors": []
+  },
+  "apply_changes.support_missing": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "поддержка «No Such Support» не найдена в группе 1"
+      }
+    ]
+  },
+  "apply_changes.unknown_kind": {
+    "xml": "<PathOfBuilding2>\n  <Build className=\"Witch\" level=\"84\" mainSocketGroup=\"1\"/>\n  <Items activeItemSet=\"1\">\n    <Item id=\"1\">Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n+30% to Fire Resistance</Item>\n    <ItemSet id=\"1\" title=\"Default\">\n      <Slot name=\"Ring 1\" itemId=\"1\"/>\n    </ItemSet>\n  </Items>\n  <Skills>\n    <SkillSet>\n      <Skill enabled=\"true\">\n        <Gem nameSpec=\"Lightning Bolt\" gemId=\"s\" skillId=\"s\" variantId=\"\" level=\"18\"/>\n        <Gem nameSpec=\"Spell Cascade\" gemId=\"a\" skillId=\"a\" variantId=\"\" level=\"18\"/>\n      </Skill>\n    </SkillSet>\n  </Skills>\n</PathOfBuilding2>\n",
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "неизвестное изменение: spell_swap"
+      }
+    ]
+  },
+  "simulate.drop_boundaries": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 10450.0,
+      "ehp": 4850.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": -550.0,
+      "ehp": -150.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": -5.0,
+      "ehp": -3.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": [
+      {
+        "code": "ehp_drop",
+        "message": "EHP упал на 3.0%",
+        "metric": "ehp"
+      },
+      {
+        "code": "dps_drop",
+        "message": "урон упал на 5.0%",
+        "metric": "dps"
+      }
+    ]
+  },
+  "simulate.empty_changes": {
+    "ok": true,
+    "applied": [],
+    "errors": [],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.item_warnings": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 75.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 10000.0,
+      "ehp": 4700.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 70.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": -2000.0,
+      "ehp": -300.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": -5.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": -16.67,
+      "ehp": -6.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": -6.67,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": [
+      {
+        "code": "resist_cap",
+        "message": "после изменения огонь 70% — кап 75% слетел",
+        "metric": "fire"
+      },
+      {
+        "code": "ehp_drop",
+        "message": "EHP упал на 6.0%",
+        "metric": "ehp"
+      },
+      {
+        "code": "dps_drop",
+        "message": "урон упал на 16.7%",
+        "metric": "dps"
+      }
+    ]
+  },
+  "simulate.mixed_unknown": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "40% increased Lightning Damage"
+      }
+    ],
+    "errors": [
+      {
+        "index": 0,
+        "error": "неизвестное изменение: spell_swap"
+      }
+    ],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 13000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 2000.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 18.18,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.mod_improved": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "+40% к урону молнии"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 13000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 2000.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 18.18,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.multiple_changes": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "mod",
+        "slot": "Ring 1",
+        "mod": "40% increased Lightning Damage"
+      },
+      {
+        "kind": "support",
+        "old": "Spell Cascade",
+        "new": "Concentrated Area"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 16000.0,
+      "ehp": 5100.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 5000.0,
+      "ehp": 100.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 45.45,
+      "ehp": 2.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.resist_cap_boundary_ok": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.unknown_only": {
+    "ok": true,
+    "applied": [],
+    "errors": [
+      {
+        "index": 0,
+        "error": "неизвестное изменение: spell_swap"
+      }
+    ],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": []
+  },
+  "simulate.warning_dps_only": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 11000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 10350.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": -650.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": -5.91,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": [
+      {
+        "code": "dps_drop",
+        "message": "урон упал на 5.9%",
+        "metric": "dps"
+      }
+    ]
+  },
+  "simulate.warning_ehp_only": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 12000.0,
+      "ehp": 4800.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 80.0,
+      "cold": 80.0,
+      "light": 80.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 0.0,
+      "ehp": -200.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": -4.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": [
+      {
+        "code": "ehp_drop",
+        "message": "EHP упал на 4.0%",
+        "metric": "ehp"
+      }
+    ]
+  },
+  "simulate.warning_resist_only": {
+    "ok": true,
+    "applied": [
+      {
+        "kind": "item",
+        "slot": "Ring 1"
+      }
+    ],
+    "errors": [],
+    "before": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "after": {
+      "dps": 12000.0,
+      "ehp": 5000.0,
+      "life": 1400.0,
+      "es": 1000.0,
+      "fire": 74.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": -1.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": -1.33,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "warnings": [
+      {
+        "code": "resist_cap",
+        "message": "после изменения огонь 74% — кап 75% слетел",
+        "metric": "fire"
+      }
+    ]
+  }
+}

@@ -1,5 +1,4 @@
 """Тесты Python-ядра (замена Pester-тестов PowerShell)."""
-import json
 import os
 import sys
 
@@ -69,14 +68,8 @@ def test_ps_num_format():
 
 
 @pytest.fixture(scope="module")
-def current_build():
-    cfg_path = os.path.join(ROOT, "config.json")
-    with open(cfg_path, encoding="utf-8-sig") as f:
-        cfg = json.load(f)
-    path = cfg.get("buildPath")
-    if not path or not os.path.exists(path):
-        pytest.skip("нет загруженного билда")
-    return buildmod.load_build(path)
+def current_build(frozen_build_path):
+    return buildmod.load_build(str(frozen_build_path))
 
 
 def test_build_loaded(current_build):

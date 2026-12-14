@@ -1,0 +1,159 @@
+{
+  "plan_input": [
+    {
+      "n": 1,
+      "slot": "кольцо 1",
+      "target": "нужно: молния 38% и жизнь",
+      "why": "резист молнии ниже цели",
+      "effect": "+2% урона",
+      "weight": 3.5,
+      "cat": "accessory.ring",
+      "stats": [
+        {
+          "text": "#% to Lightning Resistance",
+          "min": 35
+        },
+        {
+          "text": "# to maximum Life",
+          "min": 55
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "slot": "амулет",
+      "target": "нужно: неизвестный стат",
+      "why": "стата нет в справочнике",
+      "effect": "+1% урона",
+      "weight": 1.0,
+      "cat": "accessory.amulet",
+      "stats": [
+        {
+          "text": "#% to Unknown Modifier",
+          "min": 10
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "slot": "—",
+      "target": "ничего не менять",
+      "why": "план закончен",
+      "effect": "",
+      "weight": 0.0,
+      "cat": null,
+      "stats": []
+    }
+  ],
+  "league": "Test League",
+  "build_query_row": {
+    "cat": "accessory.ring",
+    "stats": [
+      {
+        "text": "#% to Lightning Resistance",
+        "min": 35
+      },
+      {
+        "text": "# to maximum Life",
+        "min": 55
+      }
+    ]
+  },
+  "query": "{\"query\":{\"status\":{\"option\":\"any\"},\"stats\":[{\"type\":\"and\",\"filters\":[{\"id\":\"explicit.stat_1671376347\",\"value\":{\"min\":35},\"disabled\":false},{\"id\":\"explicit.stat_3299347043\",\"value\":{\"min\":55},\"disabled\":false}]}],\"filters\":{\"type_filters\":{\"filters\":{\"category\":{\"option\":\"accessory.ring\"}}}}},\"sort\":{\"price\":\"asc\"}}",
+  "query_decoded": {
+    "query": {
+      "status": {
+        "option": "any"
+      },
+      "stats": [
+        {
+          "type": "and",
+          "filters": [
+            {
+              "id": "explicit.stat_1671376347",
+              "value": {
+                "min": 35
+              },
+              "disabled": false
+            },
+            {
+              "id": "explicit.stat_3299347043",
+              "value": {
+                "min": 55
+              },
+              "disabled": false
+            }
+          ]
+        }
+      ],
+      "filters": {
+        "type_filters": {
+          "filters": {
+            "category": {
+              "option": "accessory.ring"
+            }
+          }
+        }
+      }
+    },
+    "sort": {
+      "price": "asc"
+    }
+  },
+  "encoded": "H4sIAAAAAAAACm2Q3QqDMAyF3yXXInP1B32VMaSrUQKddW0dE-m7L9WLCTNXyTnJR5IVXjPaBZoVnJd-djEzkyczQgNyXCAkm8PGbQW_TLjpHSTQk_Zod4M6lvEzaVLk0zjQZmWViaoUecW9b6lnjOwnMVgUTO3IyYdGHuyldhiSU4q41jUjLrn4oxRnlHu4HzbbN24P9SFV0uNg9uN_JyuFzrGaWhoHCDH4A8b62DZZUtsDnGLrC6d6hmA9AQAA",
+  "search_url": "https://www.pathofexile.com/trade2/search/poe2/Test%20League/H4sIAAAAAAAACm2Q3QqDMAyF3yXXInP1B32VMaSrUQKddW0dE-m7L9WLCTNXyTnJR5IVXjPaBZoVnJd-djEzkyczQgNyXCAkm8PGbQW_TLjpHSTQk_Zod4M6lvEzaVLk0zjQZmWViaoUecW9b6lnjOwnMVgUTO3IyYdGHuyldhiSU4q41jUjLrn4oxRnlHu4HzbbN24P9SFV0uNg9uN_JyuFzrGaWhoHCDH4A8b62DZZUtsDnGLrC6d6hmA9AQAA",
+  "search_url_default_league": "https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/H4sIAAAAAAAACm2Q3QqDMAyF3yXXInP1B32VMaSrUQKddW0dE-m7L9WLCTNXyTnJR5IVXjPaBZoVnJd-djEzkyczQgNyXCAkm8PGbQW_TLjpHSTQk_Zod4M6lvEzaVLk0zjQZmWViaoUecW9b6lnjOwnMVgUTO3IyYdGHuyldhiSU4q41jUjLrn4oxRnlHu4HzbbN24P9SFV0uNg9uN_JyuFzrGaWhoHCDH4A8b62DZZUtsDnGLrC6d6hmA9AQAA",
+  "url_for_query": "https://www.pathofexile.com/trade2/search/poe2/Test%20League/H4sIAAAAAAAACm2Q3QqDMAyF3yXXInP1B32VMaSrUQKddW0dE-m7L9WLCTNXyTnJR5IVXjPaBZoVnJd-djEzkyczQgNyXCAkm8PGbQW_TLjpHSTQk_Zod4M6lvEzaVLk0zjQZmWViaoUecW9b6lnjOwnMVgUTO3IyYdGHuyldhiSU4q41jUjLrn4oxRnlHu4HzbbN24P9SFV0uNg9uN_JyuFzrGaWhoHCDH4A8b62DZZUtsDnGLrC6d6hmA9AQAA",
+  "plan_links": [
+    {
+      "n": 1,
+      "slot": "кольцо 1",
+      "target": "нужно: молния 38% и жизнь",
+      "why": "резист молнии ниже цели",
+      "effect": "+2% урона",
+      "weight": 3.5,
+      "cat": "accessory.ring",
+      "stats": [
+        {
+          "text": "#% to Lightning Resistance",
+          "min": 35
+        },
+        {
+          "text": "# to maximum Life",
+          "min": 55
+        }
+      ],
+      "trade_url": "https://www.pathofexile.com/trade2/search/poe2/Test%20League/H4sIAAAAAAAACm2Q3QqDMAyF3yXXInP1B32VMaSrUQKddW0dE-m7L9WLCTNXyTnJR5IVXjPaBZoVnJd-djEzkyczQgNyXCAkm8PGbQW_TLjpHSTQk_Zod4M6lvEzaVLk0zjQZmWViaoUecW9b6lnjOwnMVgUTO3IyYdGHuyldhiSU4q41jUjLrn4oxRnlHu4HzbbN24P9SFV0uNg9uN_JyuFzrGaWhoHCDH4A8b62DZZUtsDnGLrC6d6hmA9AQAA",
+      "trade_note": null
+    },
+    {
+      "n": 2,
+      "slot": "амулет",
+      "target": "нужно: неизвестный стат",
+      "why": "стата нет в справочнике",
+      "effect": "+1% урона",
+      "weight": 1.0,
+      "cat": "accessory.amulet",
+      "stats": [
+        {
+          "text": "#% to Unknown Modifier",
+          "min": 10
+        }
+      ],
+      "trade_url": null,
+      "trade_note": "ни один стат не найден в справочнике трейда"
+    },
+    {
+      "n": 3,
+      "slot": "—",
+      "target": "ничего не менять",
+      "why": "план закончен",
+      "effect": "",
+      "weight": 0.0,
+      "cat": null,
+      "stats": [],
+      "trade_url": null,
+      "trade_note": "недостаточно данных для ссылки: нет категории или статов"
+    }
+  ]
+}

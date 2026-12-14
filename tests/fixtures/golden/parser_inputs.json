@@ -1,0 +1,55 @@
+{
+  "parse_item": {
+    "minimal_normal": "Rarity: Normal\nSimple Boots\n",
+    "maximal_rare": "Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\nItem Level: 80\nQuality: +20\nArmour: 111\nEvasion Rating: 222\nEnergy Shield: 333\nSpirit: 44\nMana: 55\nSockets: S S\nRequirements: Level 60\nCorrupted\n+50 to maximum Life\n+60 to maximum Energy Shield\n+70 to maximum Mana\n+11 to Spirit\n+12% to Fire Resistance\n+13% to Cold Resistance\n+14% to Lightning Resistance\n+15% to Chaos Resistance\n+20% to all Elemental Resistances\n+21 to Strength\n+22 to Dexterity\n+23 to Intelligence\n25% increased maximum Life\n35% increased maximum Energy Shield\n10% increased Strength\n11% increased Dexterity\n12% increased Intelligence\n13% increased Spirit\n14% increased Armour\n15% increased Evasion\n+16 to Evasion Rating\n+17 to Armour\n15% increased Energy Shield\n",
+    "rare_long_base": "Rarity: RARE\nTest Ring\nVaal Prismatic Ring of Testing\n--------\n+10 to maximum Life\n",
+    "rare_without_base_info": "Rarity: RARE\nMystery Thing\n--------\n+10 to maximum Life\n",
+    "charm": "Rarity: MAGIC\nTest Charm\nThawing Charm\n--------\n+10 to maximum Life\n",
+    "empty": ""
+  },
+  "is_item_text": {
+    "ring_text": "Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n",
+    "plain": "просто текст",
+    "empty": "",
+    "no_separator": "Rarity: RARE\nTest Ring\nPrismatic Ring\n"
+  },
+  "is_russian_item": {
+    "russian_header": "Редкость: Редкий\nТестовое кольцо",
+    "russian_level": "Уровень предмета: 80\n+10 к максимуму жизни",
+    "english": "Rarity: RARE\nTest Ring\nPrismatic Ring\n--------\n+50 to maximum Life\n",
+    "empty": ""
+  },
+  "guess_slot": {
+    "ring": {
+      "base_name": "Prismatic Ring",
+      "text": ""
+    },
+    "helmet": {
+      "base_name": "Expert Vaal Mask",
+      "text": ""
+    },
+    "body_armour": {
+      "base_name": "Test Armour",
+      "text": ""
+    },
+    "weapon_by_text": {
+      "base_name": "Unknown Base",
+      "text": "Attacks per Second: 1.2"
+    },
+    "unknown": {
+      "base_name": "Unknown Base",
+      "text": "ничего особенного"
+    }
+  },
+  "base_info": {
+    "known": "Prismatic Ring",
+    "unknown": "Missing Base",
+    "empty": ""
+  },
+  "find_base_name": {
+    "longest": "Vaal Prismatic Ring of Testing",
+    "single": "Prefix Prismatic Ring Suffix",
+    "missing": "No Such Thing",
+    "empty": ""
+  }
+}
