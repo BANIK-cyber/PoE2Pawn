@@ -1,0 +1,20 @@
+{
+  "ps_int.zero": 0,
+  "ps_int.half_even_down": 2,
+  "ps_int.half_even_up": 4,
+  "ps_int.negative_half_even": -2,
+  "ps_int.negative_round": -215,
+  "ps_int.numeric_string": 13,
+  "ps_num.zero": "0",
+  "ps_num.thousands": "3 339",
+  "ps_num.one_decimal": "1,2",
+  "ps_num.two_decimals": "1,25",
+  "ps_num.three_decimals": "1,250",
+  "ps_num.large_grouped": "1 234,57",
+  "ps_num.negative": "-1 234",
+  "ps_plain.zero": "0",
+  "ps_plain.thousands": "3339",
+  "ps_plain.one_decimal": "1.2",
+  "ps_plain.two_decimals": "1.25",
+  "ps_plain.negative": "-1234"
+}

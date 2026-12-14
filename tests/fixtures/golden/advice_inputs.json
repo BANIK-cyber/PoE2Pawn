@@ -1,0 +1,195 @@
+{
+  "plan_ok_build": {
+    "stats": {
+      "Life": 3000.0,
+      "EnergyShield": 1000.0,
+      "Armour": 1000.0,
+      "Evasion": 0.0,
+      "FireResist": 75.0,
+      "ColdResist": 75.0,
+      "LightningResist": 75.0,
+      "ChaosResist": 75.0,
+      "CritChance": 10.0,
+      "TotalEHP": 6000.0
+    },
+    "slots": {
+      "Helmet": {
+        "slot": "Helmet",
+        "name": "Test Helm",
+        "base": "Expert Vaal Mask",
+        "itemLevel": 70,
+        "stats": {
+          "life": 80.0,
+          "es": 0.0,
+          "armour": 100.0,
+          "evasion": 0.0,
+          "fire": 20.0,
+          "cold": 20.0,
+          "light": 20.0
+        },
+        "baseInfo": {
+          "slot": "Helmet",
+          "armour": 120,
+          "evasion": 0,
+          "es": 45,
+          "reqLevel": 60
+        }
+      },
+      "Body Armour": {
+        "slot": "Body Armour",
+        "name": "Test Armour",
+        "base": "Test Armour",
+        "itemLevel": 70,
+        "stats": {
+          "life": 100.0,
+          "es": 0.0,
+          "armour": 200.0,
+          "evasion": 0.0,
+          "fire": 20.0,
+          "cold": 20.0,
+          "light": 20.0
+        },
+        "baseInfo": {
+          "slot": "Body Armour",
+          "armour": 80,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Gloves": {
+        "slot": "Gloves",
+        "name": "Test Gloves",
+        "base": "Test Gloves",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 50.0,
+          "evasion": 0.0,
+          "fire": 20.0,
+          "cold": 20.0,
+          "light": 20.0
+        },
+        "baseInfo": {
+          "slot": "Gloves",
+          "armour": 50,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Boots": {
+        "slot": "Boots",
+        "name": "Test Boots",
+        "base": "Test Boots",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 50.0,
+          "evasion": 0.0,
+          "fire": 20.0,
+          "cold": 20.0,
+          "light": 20.0
+        },
+        "baseInfo": {
+          "slot": "Boots",
+          "armour": 50,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Amulet": {
+        "slot": "Amulet",
+        "name": "Test Amulet",
+        "base": "Test Amulet",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 0.0,
+          "evasion": 0.0,
+          "fire": 25.0,
+          "cold": 25.0,
+          "light": 25.0
+        },
+        "baseInfo": {
+          "slot": "Amulet",
+          "armour": 0,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Belt": {
+        "slot": "Belt",
+        "name": "Test Belt",
+        "base": "Test Belt",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 0.0,
+          "evasion": 0.0,
+          "fire": 25.0,
+          "cold": 25.0,
+          "light": 25.0
+        },
+        "baseInfo": {
+          "slot": "Belt",
+          "armour": 0,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Ring 1": {
+        "slot": "Ring",
+        "name": "Test Ring 1",
+        "base": "Prismatic Ring",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 0.0,
+          "evasion": 0.0,
+          "fire": 25.0,
+          "cold": 25.0,
+          "light": 25.0
+        },
+        "baseInfo": {
+          "slot": "Ring",
+          "armour": 0,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      },
+      "Ring 2": {
+        "slot": "Ring",
+        "name": "Test Ring 2",
+        "base": "Prismatic Ring",
+        "itemLevel": 70,
+        "stats": {
+          "life": 70.0,
+          "es": 0.0,
+          "armour": 0.0,
+          "evasion": 0.0,
+          "fire": 25.0,
+          "cold": 25.0,
+          "light": 25.0
+        },
+        "baseInfo": {
+          "slot": "Ring",
+          "armour": 0,
+          "evasion": 0,
+          "es": 0,
+          "reqLevel": 60
+        }
+      }
+    },
+    "mainSkill": "Lightning Bolt"
+  }
+}

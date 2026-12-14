@@ -1,0 +1,11 @@
+{
+  "bases": {
+    "Prismatic Ring": {
+      "slot": "Ring",
+      "armour": 0,
+      "evasion": 0,
+      "es": 0,
+      "reqLevel": 35
+    }
+  }
+}

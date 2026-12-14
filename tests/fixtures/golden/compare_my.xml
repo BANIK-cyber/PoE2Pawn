@@ -1,0 +1,28 @@
+<PathOfBuilding2>
+  <Build className="MY_BUILD" level="84" mainSocketGroup="1"/>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: RARE
+MY_WEAPON
+MY_WEAPON_BASE
+--------
++10 to maximum Life</Item>
+    <Item id="2">Rarity: RARE
+MY_RING
+Prismatic Ring
+--------
++10 to maximum Life</Item>
+    <ItemSet id="1" title="Default">
+      <Slot name="Weapon 1" itemId="1"/>
+      <Slot name="Ring 1" itemId="2"/>
+    </ItemSet>
+  </Items>
+  <Skills>
+    <SkillSet>
+      <Skill enabled="true">
+        <Gem nameSpec="Lightning Bolt" gemId="s" skillId="s" variantId="" level="18"/>
+        <Gem nameSpec="Spell Cascade" gemId="a" skillId="a" variantId="" level="18"/>
+      </Skill>
+    </SkillSet>
+  </Skills>
+  <Tree activeSpec="1"><Spec nodes="MY_TREE"/></Tree>
+</PathOfBuilding2>

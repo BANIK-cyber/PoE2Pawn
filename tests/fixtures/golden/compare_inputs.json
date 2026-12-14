@@ -1,0 +1,288 @@
+{
+  "pob_results": {
+    "my": {
+      "dps": 100000.0,
+      "dot": 0.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "reference": {
+      "dps": 150000.0,
+      "dot": 0.0,
+      "ehp": 4800.0,
+      "life": 1700.0,
+      "es": 600.0,
+      "fire": 75.0,
+      "cold": 60.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "weapon_1": {
+      "dps": 130000.0,
+      "dot": 0.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "ring_1": {
+      "dps": 110000.0,
+      "dot": 0.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "supports": {
+      "dps": 105000.0,
+      "dot": 0.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "tree": {
+      "dps": 120000.0,
+      "dot": 0.0,
+      "ehp": 4400.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    }
+  },
+  "markers": {
+    "factor_tokens": {
+      "WEAPON1_REF": "weapon_1",
+      "RING1_REF": "ring_1",
+      "SUPPORT_REF": "supports",
+      "TREE_REF": "tree"
+    },
+    "ref_build": "REF_BUILD",
+    "my_build": "MY_BUILD"
+  },
+  "metrics_of_cases": {
+    "none": null,
+    "empty": {},
+    "values": {
+      "dps": 125000.0,
+      "dot": 5000.0,
+      "ehp": 4200.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0,
+      "armour": 999.0
+    },
+    "invalid": {
+      "dps": "bad",
+      "dot": 10.0,
+      "ehp": "x",
+      "life": null,
+      "es": "",
+      "fire": 70.123,
+      "cold": 0.0,
+      "light": null,
+      "chaos": 12.345
+    }
+  },
+  "diff_of_cases": {
+    "equal": {
+      "my": {
+        "dps": 100000.0,
+        "ehp": 4000.0,
+        "life": 1500.0,
+        "es": 500.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      },
+      "ref": {
+        "dps": 100000.0,
+        "ehp": 4000.0,
+        "life": 1500.0,
+        "es": 500.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      }
+    },
+    "my_zero": {
+      "my": {},
+      "ref": {
+        "dps": 150000.0,
+        "ehp": 4800.0,
+        "life": 1700.0,
+        "es": 600.0,
+        "fire": 75.0,
+        "cold": 60.0,
+        "light": 75.0,
+        "chaos": 40.0
+      }
+    },
+    "mixed": {
+      "my": {
+        "dps": 200.0,
+        "ehp": 4000.0,
+        "life": 1500.0,
+        "es": 500.0,
+        "fire": 80.0,
+        "cold": 70.0,
+        "light": 75.0,
+        "chaos": 50.0
+      },
+      "ref": {
+        "dps": 100.0,
+        "ehp": 4800.0,
+        "life": 1700.0,
+        "es": 600.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      }
+    }
+  },
+  "compare_builds_cases": {
+    "minimal_no_pob": {
+      "mine": {
+        "mainSkill": null,
+        "mainGemLevel": 0,
+        "supportCount": 0,
+        "slots": {},
+        "config": {}
+      },
+      "ref": {
+        "mainSkill": "Fireball",
+        "mainGemLevel": 20,
+        "supportCount": 4,
+        "slots": {},
+        "config": {}
+      },
+      "mine_pob": null,
+      "ref_pob": null
+    },
+    "detailed": {
+      "mine": {
+        "mainSkill": "Lightning Bolt",
+        "mainGemLevel": 18,
+        "supportCount": 4,
+        "slots": {
+          "Helmet": {"name": "My Helm"},
+          "Body Armour": {"name": "My Armour"},
+          "Gloves": {"name": "Same Gloves"},
+          "Boots": {"name": "My Boots"},
+          "Amulet": {"name": "My Amulet"},
+          "Belt": {"name": "My Belt"},
+          "Ring 1": {"name": "My Ring 1"},
+          "Ring 2": {"name": "My Ring 2"},
+          "Weapon 1": {"name": "My Weapon"}
+        },
+        "config": {
+          "conditionLowLife": "false",
+          "multiplierCrit": "1",
+          "inputMode": "x",
+          "otherKey": "a"
+        }
+      },
+      "ref": {
+        "mainSkill": "Lightning Bolt",
+        "mainGemLevel": 20,
+        "supportCount": 5,
+        "slots": {
+          "Helmet": {"name": "Ref Helm"},
+          "Body Armour": {"name": "Ref Armour"},
+          "Gloves": {"name": "Same Gloves"},
+          "Boots": {"name": "Ref Boots"},
+          "Amulet": {"name": "Ref Amulet"},
+          "Belt": {"name": "Ref Belt"},
+          "Ring 1": {"name": "Ref Ring 1"},
+          "Ring 2": {"name": "Ref Ring 2"},
+          "Weapon 1": {"name": "Ref Weapon"}
+        },
+        "config": {
+          "conditionLowLife": "true",
+          "multiplierCrit": "2",
+          "inputMode": "y",
+          "otherKey": "b"
+        }
+      },
+      "mine_pob": {
+        "dps": 125000.0,
+        "dot": 5000.0,
+        "hitPhys": 1800.0,
+        "life": 1500.0,
+        "es": 500.0,
+        "fire": 80.0,
+        "cold": 70.0,
+        "light": 75.0,
+        "totalNodes": 80.0,
+        "critNodes": 5.0,
+        "dotNodes": 10.0
+      },
+      "ref_pob": {
+        "dps": 150000.0,
+        "dot": 0.0,
+        "hitPhys": 2500.0,
+        "life": 1800.0,
+        "es": 700.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "totalNodes": 90.0,
+        "critNodes": 3.0,
+        "dotNodes": 15.0
+      }
+    },
+    "mine_pob_only": {
+      "mine": {
+        "mainSkill": "Lightning Bolt",
+        "mainGemLevel": 18,
+        "supportCount": 4,
+        "slots": {},
+        "config": {}
+      },
+      "ref": {
+        "mainSkill": "Lightning Bolt",
+        "mainGemLevel": 20,
+        "supportCount": 5,
+        "slots": {},
+        "config": {}
+      },
+      "mine_pob": {
+        "dps": 125000.0,
+        "dot": 5000.0,
+        "hitPhys": 1800.0,
+        "life": 1500.0,
+        "es": 500.0,
+        "fire": 80.0,
+        "cold": 70.0,
+        "light": 75.0,
+        "totalNodes": 80.0,
+        "critNodes": 5.0,
+        "dotNodes": 10.0
+      },
+      "ref_pob": null
+    }
+  }
+}

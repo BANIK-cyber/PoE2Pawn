@@ -1,0 +1,15 @@
+{
+  "name": "poe2pawn-ui",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dev-only JS test harness for the PoE2Pawn web UI (Vitest + jsdom).",
+  "scripts": {
+    "test": "vitest run",
+    "coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^5.1.2",
+    "jsdom": "^31.3.0",
+    "vitest": "^5.1.2"
+  }
+}

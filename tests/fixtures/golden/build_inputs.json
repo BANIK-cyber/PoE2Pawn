@@ -1,0 +1,24 @@
+{
+  "compare_item": {
+    "ring_upgrade": {
+      "item_text": "Rarity: RARE\nUpgrade Ring\nPrismatic Ring\n--------\n+60 to maximum Life\n+50% to Fire Resistance\n+30% to Cold Resistance"
+    },
+    "empty_slot_amulet": {
+      "item_text": "Rarity: RARE\nUpgrade Amulet\n--------\n+80 to maximum Life\n+10 to Strength\n10% increased maximum Life\n20% increased Strength\n25% increased maximum Energy Shield\n+35% to Fire Resistance"
+    }
+  },
+  "compare_item_cases": {
+    "maximal": {
+      "build": "build.xml",
+      "candidate": "ring_upgrade"
+    },
+    "empty_slot": {
+      "build": "build.xml",
+      "candidate": "empty_slot_amulet"
+    },
+    "minimal_build": {
+      "build": "build_min.xml",
+      "candidate": "ring_upgrade"
+    }
+  }
+}

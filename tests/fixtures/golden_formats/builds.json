@@ -1,0 +1,74 @@
+[
+  {
+    "title": "Тестовый билд 01",
+    "path": "data/builds/build-01.xml",
+    "source": "import",
+    "added": "2026-12-13T10:01:00"
+  },
+  {
+    "title": "Тестовый билд 02",
+    "path": "data/builds/build-02.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:02:00"
+  },
+  {
+    "title": "Тестовый билд 03",
+    "path": "data/builds/build-03.xml",
+    "source": "import",
+    "added": "2026-12-13T10:03:00"
+  },
+  {
+    "title": "Тестовый билд 04",
+    "path": "data/builds/build-04.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:04:00"
+  },
+  {
+    "title": "Тестовый билд 05",
+    "path": "data/builds/build-05.xml",
+    "source": "import",
+    "added": "2026-12-13T10:05:00"
+  },
+  {
+    "title": "Тестовый билд 06",
+    "path": "data/builds/build-06.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:06:00"
+  },
+  {
+    "title": "Тестовый билд 07",
+    "path": "data/builds/build-07.xml",
+    "source": "import",
+    "added": "2026-12-13T10:07:00"
+  },
+  {
+    "title": "Тестовый билд 08",
+    "path": "data/builds/build-08.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:08:00"
+  },
+  {
+    "title": "Тестовый билд 09",
+    "path": "data/builds/build-09.xml",
+    "source": "import",
+    "added": "2026-12-13T10:09:00"
+  },
+  {
+    "title": "Тестовый билд 10",
+    "path": "data/builds/build-10.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:10:00"
+  },
+  {
+    "title": "Тестовый билд 11",
+    "path": "data/builds/build-11.xml",
+    "source": "import",
+    "added": "2026-12-13T10:11:00"
+  },
+  {
+    "title": "Тестовый билд 12",
+    "path": "data/builds/build-12.xml",
+    "source": "switch",
+    "added": "2026-12-13T10:12:00"
+  }
+]

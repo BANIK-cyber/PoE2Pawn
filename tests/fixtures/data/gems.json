@@ -1,0 +1,14 @@
+{
+  "Lightning Bolt": {
+    "kind": "skill",
+    "tags": ["lightning", "grants_active_skill", "spell", "intelligence", "repeatable", "area"]
+  },
+  "Spell Cascade": {
+    "kind": "support",
+    "tags": ["area"]
+  },
+  "Concentrated Area": {
+    "kind": "support",
+    "tags": ["area"]
+  }
+}

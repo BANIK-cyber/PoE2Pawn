@@ -1,0 +1,350 @@
+{
+  "apply_changes_cases": {
+    "null_changes": null,
+    "minimal_empty": [],
+    "mod_by_label": [
+      {"kind": "mod", "slot": "Ring 1", "label": "+40% к урону молнии"}
+    ],
+    "mod_by_stat": [
+      {"kind": "mod", "slot": "Ring 1", "stat": "#% increased Cast Speed"}
+    ],
+    "mod_direct": [
+      {"kind": "mod", "slot": "Ring 1", "mod_line": "40% increased Lightning Damage"}
+    ],
+    "mod_unknown": [
+      {"kind": "mod", "slot": "Ring 1", "label": "нет такого"}
+    ],
+    "item": [
+      {
+        "kind": "item",
+        "slot": "Ring 1",
+        "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+      }
+    ],
+    "support_by_name": [
+      {"kind": "support", "old_gem": "Spell Cascade", "new_gem": "Concentrated Area"}
+    ],
+    "support_by_pos": [
+      {"kind": "support", "gem_pos": 1, "new_gem": "Concentrated Area"}
+    ],
+    "support_missing": [
+      {"kind": "support", "old_gem": "No Such Support", "new_gem": "Concentrated Area"}
+    ],
+    "support_bad_group": [
+      {"kind": "support", "old_gem": "Spell Cascade", "new_gem": "Concentrated Area", "group_idx": 5}
+    ],
+    "unknown_kind": [
+      {"kind": "spell_swap"}
+    ],
+    "no_kind": [
+      {}
+    ],
+    "mod_without_slot": [
+      {"kind": "mod", "mod_line": "40% increased Lightning Damage"}
+    ],
+    "mixed": [
+      {"kind": "mod", "slot": "Ring 1", "mod_line": "40% increased Lightning Damage"},
+      {"kind": "support", "old_gem": "Spell Cascade", "new_gem": "Concentrated Area"},
+      {"kind": "spell_swap"}
+    ]
+  },
+  "simulate_cases": {
+    "mod_improved": {
+      "changes": [{"kind": "mod", "slot": "Ring 1", "label": "+40% к урону молнии"}],
+      "before": {
+        "dps": 10000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 12000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "item_warnings": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 75.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 9000.0,
+        "dot": 1000.0,
+        "ehp": 4700.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 70.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "resist_cap_boundary_ok": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      }
+    },
+    "drop_boundaries": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 0.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 10450.0,
+        "dot": 0.0,
+        "ehp": 4850.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "warning_resist_only": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 75.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 74.0,
+        "cold": 75.0,
+        "light": 75.0,
+        "chaos": 40.0
+      }
+    },
+    "warning_ehp_only": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 11000.0,
+        "dot": 1000.0,
+        "ehp": 4800.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "warning_dps_only": {
+      "changes": [
+        {
+          "kind": "item",
+          "slot": "Ring 1",
+          "item_text": "Rarity: RARE\nNew Ring\nPrismatic Ring\n--------\n+10 to maximum Life"
+        }
+      ],
+      "before": {
+        "dps": 11000.0,
+        "dot": 0.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 10350.0,
+        "dot": 0.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "unknown_only": {
+      "changes": [{"kind": "spell_swap"}],
+      "before": {
+        "dps": 10000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": null
+    },
+    "empty_changes": {
+      "changes": [],
+      "before": {
+        "dps": 10000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": null
+    },
+    "multiple_changes": {
+      "changes": [
+        {"kind": "mod", "slot": "Ring 1", "mod_line": "40% increased Lightning Damage"},
+        {"kind": "support", "old_gem": "Spell Cascade", "new_gem": "Concentrated Area"}
+      ],
+      "before": {
+        "dps": 10000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 15000.0,
+        "dot": 1000.0,
+        "ehp": 5100.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    },
+    "mixed_unknown": {
+      "changes": [
+        {"kind": "spell_swap"},
+        {"kind": "mod", "slot": "Ring 1", "mod_line": "40% increased Lightning Damage"}
+      ],
+      "before": {
+        "dps": 10000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      },
+      "after": {
+        "dps": 12000.0,
+        "dot": 1000.0,
+        "ehp": 5000.0,
+        "life": 1400.0,
+        "es": 1000.0,
+        "fire": 80.0,
+        "cold": 80.0,
+        "light": 80.0,
+        "chaos": 40.0
+      }
+    }
+  }
+}

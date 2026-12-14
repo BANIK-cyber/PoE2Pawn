@@ -89,3 +89,10 @@ max-complexity = 15  # если функция сложнее 15 ветвлен�
 # позиционный флаг — keyword-аргумент там невозможен.
 "corepy/launcher.py" = ["FBT003"]
 "corepy/overlay_app.py" = ["FBT003"]
+
+[tool.coverage.run]
+branch = true
+source = ["corepy"]
+
+[tool.coverage.report]
+show_missing = true

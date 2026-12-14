@@ -1,0 +1,330 @@
+{
+  "score_cases": {
+    "healthy": {
+      "advice": {
+        "life": 1400,
+        "es": 1200,
+        "ehp": 5200,
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "chaos": 45,
+        "problems": []
+      },
+      "calc": {"ehp": 5200}
+    },
+    "problem_high": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "ehp": 5200,
+        "problems": [{"sev": "high", "title": "High issue"}]
+      },
+      "calc": {"ehp": 5200}
+    },
+    "problem_mid": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "ehp": 5200,
+        "problems": [{"sev": "mid", "title": "Mid issue"}]
+      },
+      "calc": {"ehp": 5200}
+    },
+    "problem_low": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "ehp": 5200,
+        "problems": [{"sev": "low", "title": "Low issue"}]
+      },
+      "calc": {"ehp": 5200}
+    },
+    "problem_unknown_severity": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "ehp": 5200,
+        "problems": [{"sev": "weird", "title": "Unknown issue"}]
+      },
+      "calc": {"ehp": 5200}
+    },
+    "res_gap": {
+      "advice": {
+        "fire": 70,
+        "cold": 75,
+        "light": 75,
+        "ehp": 5200,
+        "problems": []
+      },
+      "calc": {"ehp": 5200}
+    },
+    "res_cap": {
+      "advice": {
+        "fire": 0,
+        "cold": 0,
+        "light": 0,
+        "ehp": 5200,
+        "problems": []
+      },
+      "calc": {"ehp": 5200}
+    },
+    "ehp_1999": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 1999}
+    },
+    "ehp_2000": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 2000}
+    },
+    "ehp_2999": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 2999}
+    },
+    "ehp_3000": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 3000}
+    },
+    "ehp_3999": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 3999}
+    },
+    "ehp_4000": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "problems": []},
+      "calc": {"ehp": 4000}
+    },
+    "ehp_from_advice": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "ehp": 2500, "problems": []},
+      "calc": null
+    },
+    "no_ehp": {
+      "advice": {"fire": 75, "cold": 75, "light": 75, "ehp": 0, "problems": []},
+      "calc": null
+    },
+    "clamp_zero": {
+      "advice": {
+        "fire": 0,
+        "cold": 0,
+        "light": 0,
+        "problems": [
+          {"sev": "high", "title": "p0"},
+          {"sev": "high", "title": "p1"},
+          {"sev": "high", "title": "p2"},
+          {"sev": "high", "title": "p3"},
+          {"sev": "high", "title": "p4"},
+          {"sev": "high", "title": "p5"},
+          {"sev": "high", "title": "p6"},
+          {"sev": "high", "title": "p7"},
+          {"sev": "high", "title": "p8"},
+          {"sev": "high", "title": "p9"},
+          {"sev": "high", "title": "p10"},
+          {"sev": "high", "title": "p11"}
+        ]
+      },
+      "calc": {"ehp": 1500}
+    },
+    "color_80": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "problems": [
+          {"sev": "high", "title": "A"},
+          {"sev": "high", "title": "B"}
+        ]
+      },
+      "calc": {"ehp": 5000}
+    },
+    "color_55": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "problems": [
+          {"sev": "high", "title": "A"},
+          {"sev": "high", "title": "B"},
+          {"sev": "high", "title": "C"},
+          {"sev": "high", "title": "D"},
+          {"sev": "mid", "title": "E"},
+          {"sev": "low", "title": "F"}
+        ]
+      },
+      "calc": {"ehp": 5000}
+    },
+    "color_54": {
+      "advice": {
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "problems": [
+          {"sev": "high", "title": "A"},
+          {"sev": "high", "title": "B"},
+          {"sev": "high", "title": "C"},
+          {"sev": "high", "title": "D"},
+          {"sev": "mid", "title": "E"},
+          {"sev": "low", "title": "F"},
+          {"sev": "low", "title": "G"}
+        ]
+      },
+      "calc": {"ehp": 5000}
+    },
+    "mixed_sorted": {
+      "advice": {
+        "fire": 70,
+        "cold": 75,
+        "light": 75,
+        "problems": [
+          {"sev": "high", "title": "High issue"},
+          {"sev": "low", "title": "Low issue"}
+        ]
+      },
+      "calc": {"ehp": 3500}
+    }
+  },
+  "collect_cases": {
+    "none": {
+      "dev_rows": null,
+      "tree_nodes": null,
+      "advisor_data": null
+    },
+    "all": {
+      "dev_rows": [
+        {"kind": "support", "label": "Spell Cascade → Concentrated Area", "dps": 85.72},
+        {"kind": "support", "label": "x → y", "dps": 10.0},
+        {"kind": "support", "label": "low", "dps": 0.3},
+        {"kind": "mod", "label": "кольцо · +20%", "dps": 7.0}
+      ],
+      "tree_nodes": [
+        {"name": "Electric Amplification + Stormcharged", "dps": 23.85, "ehp": 0.5},
+        {"name": "слабый узел", "dps": 1.0, "ehp": 0.0},
+        {"name": "только защита", "dps": 0.0, "ehp": 0.1},
+        {"name": "пустой", "dps": 0.05, "ehp": 0.05}
+      ],
+      "advisor_data": {
+        "advice": [
+          {
+            "slot": "кольцо 1",
+            "mod": "+25% к скорости каста",
+            "dps_gain": 20.83,
+            "price": "1 chaos",
+            "price_divine": 0.03,
+            "dps_per_divine": 624.9,
+            "trade_url": "https://www.pathofexile.com/trade2/search/x"
+          }
+        ]
+      }
+    },
+    "item_from_best_item": {
+      "dev_rows": null,
+      "tree_nodes": null,
+      "advisor_data": {
+        "best_item": {
+          "slot": "амулет",
+          "mod": "+1 к уровню камней",
+          "dps_gain": 12.5,
+          "price": "2 divine",
+          "price_divine": 2.0,
+          "dps_per_divine": 6.25,
+          "url": "https://example/item"
+        }
+      }
+    },
+    "below_thresholds": {
+      "dev_rows": [
+        {"kind": "support", "label": "порог", "dps": 0.5}
+      ],
+      "tree_nodes": [
+        {"name": "порог дерева", "dps": 0.05, "ehp": 0.05}
+      ],
+      "advisor_data": {"advice": []}
+    },
+    "errors_swallowed": {
+      "dev_rows": [null],
+      "tree_nodes": [null],
+      "advisor_data": {"advice": [null]}
+    }
+  },
+  "report_cases": {
+    "minimal": {
+      "advice": {},
+      "dev_rows": null,
+      "tree_nodes": null,
+      "advisor_data": null,
+      "calc": null
+    },
+    "problems_without_data": {
+      "advice": {
+        "life": 1500,
+        "es": 500,
+        "ehp": 4000,
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "chaos": 40,
+        "problems": [{"sev": "mid", "title": "Хаос 40% — ниже капа"}]
+      },
+      "dev_rows": null,
+      "tree_nodes": null,
+      "advisor_data": null,
+      "calc": null
+    },
+    "full": {
+      "advice": {
+        "life": 1500,
+        "es": 500,
+        "ehp": 4000,
+        "fire": 70,
+        "cold": 75,
+        "light": 75,
+        "chaos": 40,
+        "problems": [
+          {"sev": "high", "title": "Огонь 70% — недокап 5"},
+          {"sev": "high", "title": "Пустой слот: тело"},
+          {"sev": "mid", "title": "Хаос 40% — ниже капа"},
+          {"sev": "mid", "title": "Пустой слот: шлем"},
+          {"sev": "low", "title": "Нет ни брони, ни уклонения"}
+        ]
+      },
+      "dev_rows": [
+        {"kind": "support", "label": "Spell Cascade → Concentrated Area", "dps": 85.72}
+      ],
+      "tree_nodes": [
+        {"name": "Electric Amplification + Stormcharged", "dps": 23.85, "ehp": 0.5}
+      ],
+      "advisor_data": {
+        "advice": [
+          {
+            "slot": "кольцо 1",
+            "mod": "+25% к скорости каста",
+            "dps_gain": 20.83,
+            "price": "1 chaos",
+            "price_divine": 0.03,
+            "dps_per_divine": 624.9,
+            "trade_url": "https://www.pathofexile.com/trade2/search/x"
+          }
+        ]
+      },
+      "calc": {"ehp": 1900}
+    },
+    "calc_override": {
+      "advice": {
+        "life": 1400,
+        "es": 1200,
+        "ehp": 5200,
+        "fire": 75,
+        "cold": 75,
+        "light": 75,
+        "chaos": 45,
+        "problems": []
+      },
+      "dev_rows": null,
+      "tree_nodes": null,
+      "advisor_data": null,
+      "calc": {"ehp": 1900}
+    }
+  }
+}

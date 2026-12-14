@@ -1,0 +1,223 @@
+"""Golden-снимки форматов данных: builds.json, applied.json, prices.json, poe.log.
+
+Файлы пишутся во временный WRITABLE, время заморожено подменой datetime в
+модулях history/applog/trade. Полные ожидаемые файлы и результаты лежат в
+tests/fixtures/golden_formats/.
+"""
+import json
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from corepy import applied, applog, history, paths, trade
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
+FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
+
+
+class _FrozenDateTime(datetime):
+    """datetime с замороженным now(), чтобы added/savedAt/строка лога были стабильны."""
+
+    @classmethod
+    def now(cls):
+        return FIXED_NOW
+
+
+@pytest.fixture
+def writable(monkeypatch, tmp_path):
+    """Временный WRITABLE: ни один тест не пишет в data/ и config.json репозитория."""
+    target = tmp_path / "writable"
+    (target / "data").mkdir(parents=True)
+    monkeypatch.setattr(paths, "WRITABLE", str(target))
+    return target
+
+
+def _golden(name):
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def _write(target, name, text):
+    (target / "data" / name).write_text(text, encoding="utf-8")
+
+
+# ---------- history.py: builds.json ----------
+
+
+def test_history_read_history_reads_golden_file(writable):
+    """read_history возвращает полный список записей из builds.json."""
+    _write(writable, "builds.json", (FIXTURES / "builds.json").read_text(encoding="utf-8"))
+
+    assert history.read_history() == _golden("builds.json")
+
+
+def test_history_read_history_without_file_is_empty(writable):
+    """Нет builds.json — пустая история, без исключения."""
+    assert not (writable / "data" / "builds.json").exists()
+    assert history.read_history() == []
+
+
+def test_history_save_history_writes_golden_file(writable):
+    """save_history пишет полный список в формате снимка builds.json."""
+    items = _golden("builds.json")
+
+    history.save_history(items)
+
+    assert (writable / "data" / "builds.json").read_text(encoding="utf-8") == (
+        FIXTURES / "builds.json"
+    ).read_text(encoding="utf-8")
+    assert history.read_history() == items
+
+
+def test_history_add_entry_keeps_twelve_and_drops_duplicate_path(monkeypatch, writable):
+    """add_entry ставит запись первой, убирает дубль пути и хранит не больше 12."""
+    golden = _golden("history_golden.json")
+    _write(writable, "builds.json", json.dumps(golden["existing_items"], ensure_ascii=False, indent=2))
+    monkeypatch.setattr(history, "datetime", _FrozenDateTime)
+    add = golden["add"]
+
+    entry = history.add_entry(add["title"], add["path"], add["source"])
+
+    assert entry == add["entry"]
+    assert history.read_history() == add["items"]
+    assert (writable / "data" / "builds.json").read_text(encoding="utf-8") == (
+        FIXTURES / "builds_added.json"
+    ).read_text(encoding="utf-8")
+
+
+def test_history_add_entry_to_empty_history(monkeypatch, writable):
+    """На пустой истории add_entry создаёт запись с source='import' по умолчанию."""
+    golden = _golden("history_golden.json")["empty_add"]
+    monkeypatch.setattr(history, "datetime", _FrozenDateTime)
+    assert not (writable / "data" / "builds.json").exists()
+
+    entry = history.add_entry(golden["title"], golden["path"])
+
+    assert entry == golden["entry"]
+    assert history.read_history() == [golden["entry"]]
+
+
+# ---------- applied.py: applied.json ----------
+
+
+def test_applied_save_and_load_golden_file(writable):
+    """save() и load() сохраняют полный список в формате снимка applied.json."""
+    items = _golden("applied.json")
+
+    applied.save(items)
+
+    assert (writable / "data" / "applied.json").read_text(encoding="utf-8") == (
+        FIXTURES / "applied.json"
+    ).read_text(encoding="utf-8")
+    assert applied.load() == items
+
+
+def test_applied_add_replaces_same_slot_and_appends(writable):
+    """add() заменяет запись того же слота и добавляет новую в конец списка."""
+    golden = _golden("applied_golden.json")
+    _write(writable, "applied.json", json.dumps(golden["items"], ensure_ascii=False, indent=1))
+    add = golden["add"]
+
+    result = applied.add(add["slot"], add["item"], add["name"])
+
+    assert result == add["items"]
+    assert applied.load() == add["items"]
+
+
+def test_applied_remove_by_slot(writable):
+    """remove(slot) удаляет только записи указанного слота."""
+    golden = _golden("applied_golden.json")
+    _write(writable, "applied.json", json.dumps(golden["items"], ensure_ascii=False, indent=1))
+    remove = golden["remove_by_slot"]
+
+    result = applied.remove(remove["slot"])
+
+    assert result == remove["items"]
+    assert applied.load() == remove["items"]
+
+
+def test_applied_remove_all_slots(writable):
+    """remove() без слота очищает весь список."""
+    golden = _golden("applied_golden.json")
+    _write(writable, "applied.json", json.dumps(golden["items"], ensure_ascii=False, indent=1))
+
+    result = applied.remove()
+
+    assert result == golden["remove_all"]["items"]
+    assert applied.load() == golden["remove_all"]["items"]
+
+
+# ---------- trade.py: prices.json ----------
+
+
+def test_prices_load_prices_reads_golden_file(monkeypatch, writable):
+    """load_prices возвращает полный dict цен из свежего prices.json."""
+    content = (FIXTURES / "prices.json").read_text(encoding="utf-8")
+    _write(writable, "prices.json", content)
+    monkeypatch.setattr(trade, "_prices", None)
+    monkeypatch.setattr(trade, "datetime", _FrozenDateTime)
+
+    result = trade.load_prices()
+
+    assert result == json.loads(content)["prices"]
+    # В снимке есть реальные пустые amount/currency и onlineMedian: null.
+    prices = list(result.values())
+    assert prices[0]["onlineMedian"] is None
+    assert prices[1]["amount"] == ""
+    assert prices[1]["currency"] == ""
+
+
+def test_prices_save_prices_writes_golden_file(monkeypatch, writable):
+    """save_prices пишет полный файл {"savedAt", "prices"} в формате снимка."""
+    content = (FIXTURES / "prices.json").read_text(encoding="utf-8")
+    monkeypatch.setattr(trade, "_prices", json.loads(content)["prices"])
+    monkeypatch.setattr(trade, "datetime", _FrozenDateTime)
+
+    trade.save_prices()
+
+    assert (writable / "data" / "prices.json").read_text(encoding="utf-8") == content
+
+
+# ---------- applog.py: poe.log ----------
+
+
+def test_applog_log_writes_golden_line(monkeypatch, writable):
+    """log() пишет строку формата <YYYY-MM-DD HH:MM:SS> [level] message."""
+    monkeypatch.setattr(applog, "datetime", _FrozenDateTime)
+
+    applog.log("старт приложения")
+
+    assert (writable / "poe.log").read_text(encoding="utf-8") == (
+        FIXTURES / "poe_log_line.txt"
+    ).read_text(encoding="utf-8")
+
+
+def test_applog_tail_returns_last_two_hundred_lines(writable):
+    """tail(200) и tail() по умолчанию отдают полный хвост из последних 200 строк."""
+    content = (FIXTURES / "poe_log_tail.txt").read_text(encoding="utf-8")
+    (writable / "poe.log").write_text(content, encoding="utf-8")
+    last_200 = "".join(content.splitlines(keepends=True)[-200:])
+
+    assert applog.tail(200) == last_200
+    assert applog.tail() == last_200
+
+
+def test_applog_tail_without_file_is_empty(writable):
+    """Нет poe.log — tail() возвращает пустую строку."""
+    assert not (writable / "poe.log").exists()
+    assert applog.tail() == ""
+
+
+def test_applog_log_rotates_oversized_file(monkeypatch, writable):
+    """Журнал больше 1 МБ уходит в poe.log.1, новый файл начинается с новой строки."""
+    monkeypatch.setattr(applog, "datetime", _FrozenDateTime)
+    oversized = "x" * (applog.MAX_BYTES + 1)
+    log_path = writable / "poe.log"
+    log_path.write_text(oversized, encoding="utf-8")
+
+    applog.log("старт приложения")
+
+    assert log_path.read_text(encoding="utf-8") == (
+        FIXTURES / "poe_log_line.txt"
+    ).read_text(encoding="utf-8")
+    assert (writable / "poe.log.1").read_text(encoding="utf-8") == oversized

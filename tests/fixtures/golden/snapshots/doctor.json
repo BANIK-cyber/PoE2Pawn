@@ -1,0 +1,615 @@
+{
+  "score_build.clamp_zero": {
+    "score": 0,
+    "penalties": [
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -30.0,
+        "kind": "resists"
+      },
+      {
+        "reason": "низкий EHP (1500)",
+        "points": -15.0,
+        "kind": "ehp"
+      },
+      {
+        "reason": "p0",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p1",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p2",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p3",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p4",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p5",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p6",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p7",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p8",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p9",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p10",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "p11",
+        "points": -10.0,
+        "kind": "high"
+      }
+    ],
+    "color": "red"
+  },
+  "score_build.color_54": {
+    "score": 54,
+    "penalties": [
+      {
+        "reason": "A",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "B",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "C",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "D",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "E",
+        "points": -4.0,
+        "kind": "mid"
+      },
+      {
+        "reason": "F",
+        "points": -1.0,
+        "kind": "low"
+      },
+      {
+        "reason": "G",
+        "points": -1.0,
+        "kind": "low"
+      }
+    ],
+    "color": "red"
+  },
+  "score_build.color_55": {
+    "score": 55,
+    "penalties": [
+      {
+        "reason": "A",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "B",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "C",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "D",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "E",
+        "points": -4.0,
+        "kind": "mid"
+      },
+      {
+        "reason": "F",
+        "points": -1.0,
+        "kind": "low"
+      }
+    ],
+    "color": "amber"
+  },
+  "score_build.color_80": {
+    "score": 80,
+    "penalties": [
+      {
+        "reason": "A",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "B",
+        "points": -10.0,
+        "kind": "high"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_1999": {
+    "score": 85,
+    "penalties": [
+      {
+        "reason": "низкий EHP (1999)",
+        "points": -15.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_2000": {
+    "score": 90,
+    "penalties": [
+      {
+        "reason": "низкий EHP (2000)",
+        "points": -10.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_2999": {
+    "score": 90,
+    "penalties": [
+      {
+        "reason": "низкий EHP (2999)",
+        "points": -10.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_3000": {
+    "score": 95,
+    "penalties": [
+      {
+        "reason": "низкий EHP (3000)",
+        "points": -5.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_3999": {
+    "score": 95,
+    "penalties": [
+      {
+        "reason": "низкий EHP (3999)",
+        "points": -5.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.ehp_4000": {
+    "score": 100,
+    "penalties": [],
+    "color": "green"
+  },
+  "score_build.ehp_from_advice": {
+    "score": 90,
+    "penalties": [
+      {
+        "reason": "низкий EHP (2500)",
+        "points": -10.0,
+        "kind": "ehp"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.healthy": {
+    "score": 100,
+    "penalties": [],
+    "color": "green"
+  },
+  "score_build.mixed_sorted": {
+    "score": 82,
+    "penalties": [
+      {
+        "reason": "High issue",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "низкий EHP (3500)",
+        "points": -5.0,
+        "kind": "ehp"
+      },
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -2.0,
+        "kind": "resists"
+      },
+      {
+        "reason": "Low issue",
+        "points": -1.0,
+        "kind": "low"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.no_ehp": {
+    "score": 100,
+    "penalties": [],
+    "color": "green"
+  },
+  "score_build.problem_high": {
+    "score": 90,
+    "penalties": [
+      {
+        "reason": "High issue",
+        "points": -10.0,
+        "kind": "high"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.problem_low": {
+    "score": 99,
+    "penalties": [
+      {
+        "reason": "Low issue",
+        "points": -1.0,
+        "kind": "low"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.problem_mid": {
+    "score": 96,
+    "penalties": [
+      {
+        "reason": "Mid issue",
+        "points": -4.0,
+        "kind": "mid"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.problem_unknown_severity": {
+    "score": 96,
+    "penalties": [
+      {
+        "reason": "Unknown issue",
+        "points": -4.0,
+        "kind": "weird"
+      }
+    ],
+    "color": "green"
+  },
+  "score_build.res_cap": {
+    "score": 70,
+    "penalties": [
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -30.0,
+        "kind": "resists"
+      }
+    ],
+    "color": "amber"
+  },
+  "score_build.res_gap": {
+    "score": 98,
+    "penalties": [
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -2.0,
+        "kind": "resists"
+      }
+    ],
+    "color": "green"
+  },
+  "collect_actions.all": [
+    {
+      "kind": "support",
+      "title": "Замена камня поддержки",
+      "detail": "Spell Cascade → Concentrated Area",
+      "gain": "+85.72% урона",
+      "source": "dev",
+      "trade_url": null,
+      "extra": {
+        "kind": "support",
+        "label": "Spell Cascade → Concentrated Area",
+        "dps": 85.72
+      }
+    },
+    {
+      "kind": "tree",
+      "title": "Узел на дереве",
+      "detail": "Electric Amplification + Stormcharged",
+      "gain": "+23.85% урона · +0.5% живучести",
+      "source": "tree",
+      "trade_url": null,
+      "extra": {
+        "name": "Electric Amplification + Stormcharged",
+        "dps": 23.85,
+        "ehp": 0.5
+      }
+    },
+    {
+      "kind": "item",
+      "title": "Замена предмета",
+      "detail": "кольцо 1: +25% к скорости каста · 1 chaos · 624.9 %/Divine",
+      "gain": "+20.83% урона",
+      "source": "advisor",
+      "trade_url": "https://www.pathofexile.com/trade2/search/x",
+      "extra": {
+        "slot": "кольцо 1",
+        "mod": "+25% к скорости каста",
+        "dps_gain": 20.83,
+        "price": "1 chaos",
+        "price_divine": 0.03,
+        "dps_per_divine": 624.9,
+        "trade_url": "https://www.pathofexile.com/trade2/search/x"
+      }
+    }
+  ],
+  "collect_actions.below_thresholds": [],
+  "collect_actions.errors_swallowed": [],
+  "collect_actions.item_from_best_item": [
+    {
+      "kind": "item",
+      "title": "Замена предмета",
+      "detail": "амулет: +1 к уровню камней · 2 divine · 6.25 %/Divine",
+      "gain": "+12.5% урона",
+      "source": "advisor",
+      "trade_url": "https://example/item",
+      "extra": {
+        "slot": "амулет",
+        "mod": "+1 к уровню камней",
+        "dps_gain": 12.5,
+        "price": "2 divine",
+        "price_divine": 2.0,
+        "dps_per_divine": 6.25,
+        "url": "https://example/item"
+      }
+    }
+  ],
+  "collect_actions.none": [],
+  "build_report.calc_override": {
+    "score": 85,
+    "color": "green",
+    "penalties": [
+      {
+        "reason": "низкий EHP (1900)",
+        "points": -15.0,
+        "kind": "ehp"
+      }
+    ],
+    "problems": [],
+    "actions": [],
+    "summary": "Крупных улучшений не нашлось — билд ровный.",
+    "notes": [
+      "измерения развития недоступны",
+      "дерево ещё не посчитано — открой вкладку «Развитие»",
+      "цены трейда недоступны"
+    ],
+    "stats": {
+      "life": 1400,
+      "es": 1200,
+      "ehp": 5200,
+      "fire": 75,
+      "cold": 75,
+      "light": 75,
+      "chaos": 45
+    }
+  },
+  "build_report.full": {
+    "score": 54,
+    "color": "red",
+    "penalties": [
+      {
+        "reason": "низкий EHP (1900)",
+        "points": -15.0,
+        "kind": "ehp"
+      },
+      {
+        "reason": "Огонь 70% — недокап 5",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "Пустой слот: тело",
+        "points": -10.0,
+        "kind": "high"
+      },
+      {
+        "reason": "Хаос 40% — ниже капа",
+        "points": -4.0,
+        "kind": "mid"
+      },
+      {
+        "reason": "Пустой слот: шлем",
+        "points": -4.0,
+        "kind": "mid"
+      },
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -2.0,
+        "kind": "resists"
+      },
+      {
+        "reason": "Нет ни брони, ни уклонения",
+        "points": -1.0,
+        "kind": "low"
+      }
+    ],
+    "problems": [
+      {
+        "sev": "high",
+        "title": "Огонь 70% — недокап 5"
+      },
+      {
+        "sev": "high",
+        "title": "Пустой слот: тело"
+      },
+      {
+        "sev": "mid",
+        "title": "Хаос 40% — ниже капа"
+      },
+      {
+        "sev": "mid",
+        "title": "Пустой слот: шлем"
+      }
+    ],
+    "actions": [
+      {
+        "kind": "support",
+        "title": "Замена камня поддержки",
+        "detail": "Spell Cascade → Concentrated Area",
+        "gain": "+85.72% урона",
+        "source": "dev",
+        "trade_url": null,
+        "extra": {
+          "kind": "support",
+          "label": "Spell Cascade → Concentrated Area",
+          "dps": 85.72
+        }
+      },
+      {
+        "kind": "tree",
+        "title": "Узел на дереве",
+        "detail": "Electric Amplification + Stormcharged",
+        "gain": "+23.85% урона · +0.5% живучести",
+        "source": "tree",
+        "trade_url": null,
+        "extra": {
+          "name": "Electric Amplification + Stormcharged",
+          "dps": 23.85,
+          "ehp": 0.5
+        }
+      },
+      {
+        "kind": "item",
+        "title": "Замена предмета",
+        "detail": "кольцо 1: +25% к скорости каста · 1 chaos · 624.9 %/Divine",
+        "gain": "+20.83% урона",
+        "source": "advisor",
+        "trade_url": "https://www.pathofexile.com/trade2/search/x",
+        "extra": {
+          "slot": "кольцо 1",
+          "mod": "+25% к скорости каста",
+          "dps_gain": 20.83,
+          "price": "1 chaos",
+          "price_divine": 0.03,
+          "dps_per_divine": 624.9,
+          "trade_url": "https://www.pathofexile.com/trade2/search/x"
+        }
+      }
+    ],
+    "summary": "Главное: Огонь 70% — недокап 5. Начни с: замена камня поддержки — Spell Cascade → Concentrated Area (+85.72% урона).",
+    "notes": [],
+    "stats": {
+      "life": 1500,
+      "es": 500,
+      "ehp": 4000,
+      "fire": 70,
+      "cold": 75,
+      "light": 75,
+      "chaos": 40
+    }
+  },
+  "build_report.minimal": {
+    "score": 70,
+    "color": "amber",
+    "penalties": [
+      {
+        "reason": "недокап стихийных резистов",
+        "points": -30.0,
+        "kind": "resists"
+      }
+    ],
+    "problems": [],
+    "actions": [],
+    "summary": "Крупных улучшений не нашлось — билд ровный.",
+    "notes": [
+      "измерения развития недоступны",
+      "дерево ещё не посчитано — открой вкладку «Развитие»",
+      "цены трейда недоступны"
+    ],
+    "stats": {
+      "life": null,
+      "es": null,
+      "ehp": null,
+      "fire": null,
+      "cold": null,
+      "light": null,
+      "chaos": null
+    }
+  },
+  "build_report.problems_without_data": {
+    "score": 96,
+    "color": "green",
+    "penalties": [
+      {
+        "reason": "Хаос 40% — ниже капа",
+        "points": -4.0,
+        "kind": "mid"
+      }
+    ],
+    "problems": [
+      {
+        "sev": "mid",
+        "title": "Хаос 40% — ниже капа"
+      }
+    ],
+    "actions": [],
+    "summary": "Главное: Хаос 40% — ниже капа. Список улучшений пуст: данные развития, дерева или цен ещё не посчитаны — нажми «Пересчитать».",
+    "notes": [
+      "измерения развития недоступны",
+      "дерево ещё не посчитано — открой вкладку «Развитие»",
+      "цены трейда недоступны"
+    ],
+    "stats": {
+      "life": 1500,
+      "es": 500,
+      "ehp": 4000,
+      "fire": 75,
+      "cold": 75,
+      "light": 75,
+      "chaos": 40
+    }
+  }
+}

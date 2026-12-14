@@ -1,4 +1,4 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
 .pytest_cache/
 dist/
@@ -18,3 +18,8 @@ release/
 poe.log*
 data/divine-rate.json
 .idea/
+node_modules/
+coverage/
+htmlcov/
+.coverage
+.coverage.*

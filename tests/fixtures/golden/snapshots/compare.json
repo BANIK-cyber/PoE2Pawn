@@ -1,0 +1,662 @@
+{
+  "metrics_of.empty": {
+    "dps": 0.0,
+    "ehp": 0.0,
+    "life": 0.0,
+    "es": 0.0,
+    "fire": 0.0,
+    "cold": 0.0,
+    "light": 0.0,
+    "chaos": 0.0
+  },
+  "metrics_of.invalid": {
+    "dps": 0.0,
+    "ehp": 0.0,
+    "life": 0.0,
+    "es": 0.0,
+    "fire": 70.12,
+    "cold": 0.0,
+    "light": 0.0,
+    "chaos": 12.35
+  },
+  "metrics_of.none": {
+    "dps": 0.0,
+    "ehp": 0.0,
+    "life": 0.0,
+    "es": 0.0,
+    "fire": 0.0,
+    "cold": 0.0,
+    "light": 0.0,
+    "chaos": 0.0
+  },
+  "metrics_of.values": {
+    "dps": 130000.0,
+    "ehp": 4200.0,
+    "life": 1500.0,
+    "es": 500.0,
+    "fire": 75.0,
+    "cold": 75.0,
+    "light": 75.0,
+    "chaos": 40.0
+  },
+  "diff_of.equal": {
+    "delta": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 0.0,
+      "ehp": 0.0,
+      "life": 0.0,
+      "es": 0.0,
+      "fire": 0.0,
+      "cold": 0.0,
+      "light": 0.0,
+      "chaos": 0.0
+    }
+  },
+  "diff_of.mixed": {
+    "delta": {
+      "dps": -100.0,
+      "ehp": 800.0,
+      "life": 200.0,
+      "es": 100.0,
+      "fire": -5.0,
+      "cold": 5.0,
+      "light": 0.0,
+      "chaos": -10.0
+    },
+    "delta_pct": {
+      "dps": -50.0,
+      "ehp": 20.0,
+      "life": 13.33,
+      "es": 20.0,
+      "fire": -6.25,
+      "cold": 7.14,
+      "light": 0.0,
+      "chaos": -20.0
+    }
+  },
+  "diff_of.my_zero": {
+    "delta": {
+      "dps": 150000.0,
+      "ehp": 4800.0,
+      "life": 1700.0,
+      "es": 600.0,
+      "fire": 75.0,
+      "cold": 60.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "delta_pct": {
+      "dps": null,
+      "ehp": null,
+      "life": null,
+      "es": null,
+      "fire": null,
+      "cold": null,
+      "light": null,
+      "chaos": null
+    }
+  },
+  "compare_builds.detailed": [
+    {
+      "t": "Основной скилл",
+      "a": "Lightning Bolt · 18 ур.",
+      "b": "Lightning Bolt · 20 ур.",
+      "better": "b",
+      "note": "уровень гема — главный множитель урона"
+    },
+    {
+      "t": "Поддержек в группе",
+      "a": "4",
+      "b": "5",
+      "better": "b",
+      "note": "каждая поддержка — отдельный множитель"
+    },
+    {
+      "t": "Урон (DPS)",
+      "a": "130 000",
+      "b": "150 000",
+      "better": "b",
+      "note": "считает PoB для основного скилла"
+    },
+    {
+      "t": "Слабейший удар (физ.)",
+      "a": "1 800",
+      "b": "2 500",
+      "better": "b",
+      "note": "планка выживаемости"
+    },
+    {
+      "t": "Пул жизни и ES",
+      "a": "2 000",
+      "b": "2 500",
+      "better": "b",
+      "note": ""
+    },
+    {
+      "t": "Резисты огонь/холод/молния",
+      "a": "80/70/75",
+      "b": "75/75/75",
+      "better": "b",
+      "note": "кап 75%"
+    },
+    {
+      "t": "Узлов дерева",
+      "a": "80",
+      "b": "90",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "Из них в крит",
+      "a": "5",
+      "b": "3",
+      "better": "=",
+      "note": "меньше — лучше для DoT"
+    },
+    {
+      "t": "Из них в DoT и хаос",
+      "a": "10",
+      "b": "15",
+      "better": "b",
+      "note": ""
+    },
+    {
+      "t": "шлем",
+      "a": "My Helm",
+      "b": "Ref Helm",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "тело",
+      "a": "My Armour",
+      "b": "Ref Armour",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "ботинки",
+      "a": "My Boots",
+      "b": "Ref Boots",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "амулет",
+      "a": "My Amulet",
+      "b": "Ref Amulet",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "пояс",
+      "a": "My Belt",
+      "b": "Ref Belt",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "кольцо 1",
+      "a": "My Ring 1",
+      "b": "Ref Ring 1",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "…и ещё",
+      "a": "2",
+      "b": "",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "Конфиг PoB",
+      "a": "Low Life: false → true; Mode: x → y; Crit: 1 → 2",
+      "b": "различий: 4",
+      "better": "=",
+      "note": "часто именно тут разница в DPS"
+    }
+  ],
+  "compare_builds.mine_pob_only": [
+    {
+      "t": "Основной скилл",
+      "a": "Lightning Bolt · 18 ур.",
+      "b": "Lightning Bolt · 20 ур.",
+      "better": "b",
+      "note": "уровень гема — главный множитель урона"
+    },
+    {
+      "t": "Поддержек в группе",
+      "a": "4",
+      "b": "5",
+      "better": "b",
+      "note": "каждая поддержка — отдельный множитель"
+    },
+    {
+      "t": "Урон (DPS)",
+      "a": "130 000",
+      "b": "—",
+      "better": "=",
+      "note": "считает PoB для основного скилла"
+    },
+    {
+      "t": "Слабейший удар (физ.)",
+      "a": "1 800",
+      "b": "—",
+      "better": "=",
+      "note": "планка выживаемости"
+    },
+    {
+      "t": "Пул жизни и ES",
+      "a": "2 000",
+      "b": "—",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "Резисты огонь/холод/молния",
+      "a": "80/70/75",
+      "b": "—",
+      "better": "=",
+      "note": "кап 75%"
+    },
+    {
+      "t": "Узлов дерева",
+      "a": "80",
+      "b": "0",
+      "better": "=",
+      "note": ""
+    },
+    {
+      "t": "Из них в крит",
+      "a": "5",
+      "b": "0",
+      "better": "=",
+      "note": "меньше — лучше для DoT"
+    },
+    {
+      "t": "Из них в DoT и хаос",
+      "a": "10",
+      "b": "0",
+      "better": "a",
+      "note": ""
+    },
+    {
+      "t": "Предметы",
+      "a": "как у эталона",
+      "b": "—",
+      "better": "=",
+      "note": "различий по слотам нет"
+    }
+  ],
+  "compare_builds.minimal_no_pob": [
+    {
+      "t": "Основной скилл",
+      "a": "не выбран",
+      "b": "Fireball · 20 ур.",
+      "better": "b",
+      "note": "уровень гема — главный множитель урона"
+    },
+    {
+      "t": "Поддержек в группе",
+      "a": "0",
+      "b": "4",
+      "better": "b",
+      "note": "каждая поддержка — отдельный множитель"
+    },
+    {
+      "t": "Предметы",
+      "a": "как у эталона",
+      "b": "—",
+      "better": "=",
+      "note": "различий по слотам нет"
+    }
+  ],
+  "isolated_breakdown.main": [
+    {
+      "key": "weapon_1",
+      "label": "Weapon 1",
+      "available": true,
+      "dps": {
+        "before": 100000.0,
+        "after": 130000.0,
+        "delta": 30000.0,
+        "delta_pct": 30.0
+      },
+      "ehp": {
+        "before": 4000.0,
+        "after": 4000.0,
+        "delta": 0.0,
+        "delta_pct": 0.0
+      }
+    },
+    {
+      "key": "weapon_2",
+      "label": "Weapon 2",
+      "available": false,
+      "reason": "В эталонном билде слот отсутствует"
+    },
+    {
+      "key": "ring_1",
+      "label": "Ring 1",
+      "available": true,
+      "dps": {
+        "before": 100000.0,
+        "after": 110000.0,
+        "delta": 10000.0,
+        "delta_pct": 10.0
+      },
+      "ehp": {
+        "before": 4000.0,
+        "after": 4000.0,
+        "delta": 0.0,
+        "delta_pct": 0.0
+      }
+    },
+    {
+      "key": "ring_2",
+      "label": "Ring 2",
+      "available": false,
+      "reason": "В эталонном билде слот отсутствует"
+    },
+    {
+      "key": "amulet",
+      "label": "Amulet",
+      "available": false,
+      "reason": "В эталонном билде слот отсутствует"
+    },
+    {
+      "key": "body_armour",
+      "label": "Body Armour",
+      "available": false,
+      "reason": "В эталонном билде слот отсутствует"
+    },
+    {
+      "key": "supports",
+      "label": "Support Gems",
+      "available": true,
+      "dps": {
+        "before": 100000.0,
+        "after": 105000.0,
+        "delta": 5000.0,
+        "delta_pct": 5.0
+      },
+      "ehp": {
+        "before": 4000.0,
+        "after": 4000.0,
+        "delta": 0.0,
+        "delta_pct": 0.0
+      }
+    },
+    {
+      "key": "tree",
+      "label": "Passive Tree",
+      "available": true,
+      "dps": {
+        "before": 100000.0,
+        "after": 120000.0,
+        "delta": 20000.0,
+        "delta_pct": 20.0
+      },
+      "ehp": {
+        "before": 4000.0,
+        "after": 4400.0,
+        "delta": 400.0,
+        "delta_pct": 10.0
+      }
+    }
+  ],
+  "compare_xml.main": {
+    "ok": true,
+    "my": {
+      "dps": 100000.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "reference": {
+      "dps": 150000.0,
+      "ehp": 4800.0,
+      "life": 1700.0,
+      "es": 600.0,
+      "fire": 75.0,
+      "cold": 60.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 50000.0,
+      "ehp": 800.0,
+      "life": 200.0,
+      "es": 100.0,
+      "fire": 0.0,
+      "cold": -15.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 50.0,
+      "ehp": 20.0,
+      "life": 13.33,
+      "es": 20.0,
+      "fire": 0.0,
+      "cold": -20.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "isolated_breakdown": [
+      {
+        "key": "weapon_1",
+        "label": "Weapon 1",
+        "available": true,
+        "dps": {
+          "before": 100000.0,
+          "after": 130000.0,
+          "delta": 30000.0,
+          "delta_pct": 30.0
+        },
+        "ehp": {
+          "before": 4000.0,
+          "after": 4000.0,
+          "delta": 0.0,
+          "delta_pct": 0.0
+        }
+      },
+      {
+        "key": "tree",
+        "label": "Passive Tree",
+        "available": true,
+        "dps": {
+          "before": 100000.0,
+          "after": 120000.0,
+          "delta": 20000.0,
+          "delta_pct": 20.0
+        },
+        "ehp": {
+          "before": 4000.0,
+          "after": 4400.0,
+          "delta": 400.0,
+          "delta_pct": 10.0
+        }
+      },
+      {
+        "key": "ring_1",
+        "label": "Ring 1",
+        "available": true,
+        "dps": {
+          "before": 100000.0,
+          "after": 110000.0,
+          "delta": 10000.0,
+          "delta_pct": 10.0
+        },
+        "ehp": {
+          "before": 4000.0,
+          "after": 4000.0,
+          "delta": 0.0,
+          "delta_pct": 0.0
+        }
+      },
+      {
+        "key": "supports",
+        "label": "Support Gems",
+        "available": true,
+        "dps": {
+          "before": 100000.0,
+          "after": 105000.0,
+          "delta": 5000.0,
+          "delta_pct": 5.0
+        },
+        "ehp": {
+          "before": 4000.0,
+          "after": 4000.0,
+          "delta": 0.0,
+          "delta_pct": 0.0
+        }
+      }
+    ],
+    "skipped": [
+      {
+        "key": "weapon_2",
+        "label": "Weapon 2",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "ring_2",
+        "label": "Ring 2",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "amulet",
+        "label": "Amulet",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "body_armour",
+        "label": "Body Armour",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      }
+    ],
+    "top_priority": {
+      "key": "weapon_1",
+      "label": "Weapon 1",
+      "reason": "наибольший маржинальный прирост DPS при подстановке блока эталона",
+      "dps_delta_pct": 30.0
+    },
+    "method": "isolated",
+    "note": "каждый фактор считается от исходного моего XML; проценты не складываются в 100%"
+  },
+  "compare_xml.minimal": {
+    "ok": true,
+    "my": {
+      "dps": 100000.0,
+      "ehp": 4000.0,
+      "life": 1500.0,
+      "es": 500.0,
+      "fire": 75.0,
+      "cold": 75.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "reference": {
+      "dps": 150000.0,
+      "ehp": 4800.0,
+      "life": 1700.0,
+      "es": 600.0,
+      "fire": 75.0,
+      "cold": 60.0,
+      "light": 75.0,
+      "chaos": 40.0
+    },
+    "delta": {
+      "dps": 50000.0,
+      "ehp": 800.0,
+      "life": 200.0,
+      "es": 100.0,
+      "fire": 0.0,
+      "cold": -15.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "delta_pct": {
+      "dps": 50.0,
+      "ehp": 20.0,
+      "life": 13.33,
+      "es": 20.0,
+      "fire": 0.0,
+      "cold": -20.0,
+      "light": 0.0,
+      "chaos": 0.0
+    },
+    "isolated_breakdown": [],
+    "skipped": [
+      {
+        "key": "weapon_1",
+        "label": "Weapon 1",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "weapon_2",
+        "label": "Weapon 2",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "ring_1",
+        "label": "Ring 1",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "ring_2",
+        "label": "Ring 2",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "amulet",
+        "label": "Amulet",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "body_armour",
+        "label": "Body Armour",
+        "available": false,
+        "reason": "В эталонном билде слот отсутствует"
+      },
+      {
+        "key": "supports",
+        "label": "Support Gems",
+        "available": false,
+        "reason": "в эталоне нет камней поддержки"
+      },
+      {
+        "key": "tree",
+        "label": "Passive Tree",
+        "available": false,
+        "reason": "в эталоне нет дерева"
+      }
+    ],
+    "top_priority": null,
+    "method": "isolated",
+    "note": "каждый фактор считается от исходного моего XML; проценты не складываются в 100%"
+  }
+}

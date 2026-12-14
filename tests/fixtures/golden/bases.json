@@ -1,0 +1,39 @@
+{
+  "bases": {
+    "Prismatic Ring": {
+      "slot": "Ring",
+      "armour": 0,
+      "evasion": 0,
+      "es": 0,
+      "reqLevel": 35
+    },
+    "Vaal Prismatic Ring": {
+      "slot": "Ring",
+      "armour": 0,
+      "evasion": 0,
+      "es": 0,
+      "reqLevel": 60
+    },
+    "Expert Vaal Mask": {
+      "slot": "Helmet",
+      "armour": 120,
+      "evasion": 0,
+      "es": 45,
+      "reqLevel": 45
+    },
+    "Simple Boots": {
+      "slot": "Boots",
+      "armour": 20,
+      "evasion": 0,
+      "es": 0,
+      "reqLevel": 1
+    },
+    "Test Armour": {
+      "slot": "Body Armour",
+      "armour": 80,
+      "evasion": 0,
+      "es": 0,
+      "reqLevel": 10
+    }
+  }
+}
