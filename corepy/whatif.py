@@ -7,7 +7,7 @@ import copy
 import xml.etree.ElementTree as ET
 
 from . import dev as devmod
-from . import pob as pobmod
+from .engine import pob as pobmod
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
 
@@ -25,7 +25,7 @@ def find_mod_line(label=None, stat=None):
 
 
 def apply_item(xml_text, slot, item_text):
-    return pobmod.pob_calc.equip(xml_text, item_text, slot)
+    return pobmod.equip(xml_text, item_text, slot)
 
 
 def apply_mod(xml_text, slot, mod_line=None, label=None, stat=None):
@@ -56,7 +56,7 @@ def apply_mod(xml_text, slot, mod_line=None, label=None, stat=None):
         base = "Rarity: RARE\nTest Item\nTest Base\n--------\n"
         item_text = base
     new_text = item_text.rstrip() + "\n" + mod
-    return pobmod.pob_calc.equip(xml_text, new_text, slot)
+    return pobmod.equip(xml_text, new_text, slot)
 
 
 # ---------- изменение 2: замена камня поддержки ----------

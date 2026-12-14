@@ -174,6 +174,52 @@ def test_applied_remove_all_slots(writable):
     assert applied.load() == golden["remove_all"]["items"]
 
 
+def test_applied_effective_xml_without_items_returns_xml_as_is(writable):
+    """Без виртуальных предметов XML возвращается как есть, equip не вызывается."""
+    applied.save([])
+    assert (writable / "data" / "applied.json").exists()
+    equip_calls = []
+
+    def equip(xml, item, slot):
+        equip_calls.append((xml, item, slot))
+        return xml + "changed"
+
+    xml = "<PathOfBuilding2/>"
+
+    assert applied.effective_xml(xml, equip) == xml
+    assert equip_calls == []
+
+
+def test_applied_effective_xml_applies_equip_to_slots_and_skips_failures(writable):
+    """effective_xml применяет переданный equip к слотам и пропускает ошибки слота."""
+    applied.save(
+        [
+            {"slot": "Ring 1", "item": "item-1", "name": "Ring"},
+            {"slot": "", "item": "item-2", "name": "empty-slot"},
+            {"slot": "Helmet", "item": "item-3", "name": "Helm"},
+            {"slot": "Boots", "item": "item-4", "name": "Boots"},
+            {"slot": "Gloves", "item": "", "name": "empty-item"},
+        ]
+    )
+    assert (writable / "data" / "applied.json").exists()
+    equip_calls = []
+
+    def equip(xml, item, slot):
+        equip_calls.append((xml, item, slot))
+        if slot == "Boots":
+            raise RuntimeError("слот не найден")
+        return f"{xml}|{slot}:{item}"
+
+    result = applied.effective_xml("<base>", equip)
+
+    assert result == "<base>|Ring 1:item-1|Helmet:item-3"
+    assert equip_calls == [
+        ("<base>", "item-1", "Ring 1"),
+        ("<base>|Ring 1:item-1", "item-3", "Helmet"),
+        ("<base>|Ring 1:item-1|Helmet:item-3", "item-4", "Boots"),
+    ]
+
+
 # ---------- trade.py: prices.json ----------
 
 

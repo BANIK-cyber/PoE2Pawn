@@ -20,9 +20,9 @@ from . import dev as devmod
 from . import doctor as doctormod
 from . import economy as economymod
 from . import overlay as overlaymod
-from . import pob as pobmod
 from . import trade as trademod
 from . import whatif as whatifmod
+from .engine import pob as pobmod
 from .store import applied as appliedmod
 from .store import applog, paths
 from .store import config as settingsmod
@@ -40,7 +40,7 @@ async def _unhandled(request, exc):  # noqa: ANN001
 
 @app.on_event("startup")
 def _startup_log():
-    applog.log(f"старт: frozen={paths.FROZEN}, pob={getattr(pobmod, 'available', lambda: False)()}")
+    applog.log(f"старт: frozen={paths.FROZEN}, pob={bool(pobmod.configured_path())}")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI_DIR = os.path.join(ROOT, "ui-web")
@@ -75,7 +75,7 @@ def _effective():
     entries = appliedmod.load()
     if not entries:
         return b, xml, None
-    eff = appliedmod.effective_xml(xml)
+    eff = appliedmod.effective_xml(xml, pobmod.equip)
     calc = pobmod.calc_xml(eff)
     b = dict(b)
     b["stats"] = dict(b["stats"])
@@ -210,27 +210,7 @@ def debug_paths():
 
 @app.get("/api/debug-pob")
 def debug_pob():
-    from . import pob as pobmod
-    pc = pobmod.pob_calc
-    out = {"pob_dir": pc.POB, "cwd": os.getcwd()}
-    try:
-        pc.run("__diag = type(loadBuildFromXML) .. '/' .. type(build) .. '/' .. type(runCallback)", "diag")
-        out["lua_types"] = _lua_global(pc, "__diag")
-    except Exception as e:  # noqa: BLE001
-        out["lua_error"] = str(e)
-    return out
-
-
-def _lua_global(pc, name):
-    import tempfile
-    path = os.path.join(pc._tmpdir(), f"diag_{os.getpid()}.txt")
-    pc.run(f'''
-        local f = assert(io.open([[{path.replace(chr(92), "/")}]], "w"))
-        f:write(tostring({name}))
-        f:close()
-    ''', "dump")
-    with open(path, encoding="utf-8") as fh:
-        return fh.read()
+    return pobmod.diagnostics()
 
 
 @app.post("/api/item")
@@ -449,7 +429,7 @@ def get_tree():
         if not b:
             return {"ok": False, "error": "билд не загружен"}
         try:
-            nodes = pobmod.pob_calc.calc_tree(xml, depth=3, limit=50)
+            nodes = pobmod.calc_tree(xml, depth=3, limit=50)
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": f"PoB: {e}"}
         return {"ok": True, "nodes": nodes}
@@ -703,7 +683,7 @@ def get_settings():
         "league": cfg.get("league"),
         "divineRate": cfg.get("divineRate") or 0,
         "pobAvailable": pobmod.available(),
-        "pobError": getattr(pobmod, "POB_ERROR", None),
+        "pobError": pobmod.engine.error,
         "buildPath": cfg.get("buildPath"),
     }
 
@@ -717,9 +697,10 @@ def post_settings(req: SettingsRequest):
         changes["league"] = req.league
     if req.divineRate is not None:
         changes["divineRate"] = req.divineRate
+    old_path = pobmod.configured_path()
     cfg = settingsmod.save(changes)
     applog.log(f"настройки: pobPath={cfg.get('pobPath')} league={cfg.get('league')}")
-    needs_restart = bool(req.pobPath and req.pobPath != getattr(pobmod, "POB_DIR", None))
+    needs_restart = bool(req.pobPath and req.pobPath != old_path)
     return {"ok": True, "pobPath": cfg.get("pobPath"), "league": cfg.get("league"),
             "restart": needs_restart, "effectivePob": settingsmod.effective_pob_path()}
 

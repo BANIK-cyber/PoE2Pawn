@@ -1,7 +1,7 @@
 """Сравнение двух предметов: что даёт каждый, разница, вердикт и совет."""
 from . import build as buildmod
 from . import parser as itemparser
-from .pob import pob_calc
+from .engine import pob as pobmod
 
 STAT_LABELS = [
     ("life", "жизнь", 0),
@@ -79,8 +79,8 @@ def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
         target = _resolve_slot(build, a, slot or a.get("slot") or b.get("slot"))
         if target:
             try:
-                calc_a = pob_calc.calc_and_capture(pob_calc.equip(xml, a.get("pobText") or a_text, target))
-                calc_b = pob_calc.calc_and_capture(pob_calc.equip(xml, b.get("pobText") or b_text, target))
+                calc_a = pobmod.calc_xml(pobmod.equip(xml, a.get("pobText") or a_text, target), want_groups=False)
+                calc_b = pobmod.calc_xml(pobmod.equip(xml, b.get("pobText") or b_text, target), want_groups=False)
                 base_dps = float(base_calc.get("dps", 0)) + float(base_calc.get("dot", 0))
                 base_ehp = float(base_calc.get("ehp", 0))
 

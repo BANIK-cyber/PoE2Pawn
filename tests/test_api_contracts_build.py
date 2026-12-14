@@ -726,7 +726,7 @@ def test_history_limited_to_12(client, frozen_build_path, tmp_path):
     assert all("80 ур." not in item["title"] for item in items)
 
 
-def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
+def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path, monkeypatch):
     path = tmp_path / "switched.xml"
     path.write_text(
         frozen_build_path.read_text(encoding="utf-8-sig").replace(
@@ -734,7 +734,8 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
         ),
         encoding="utf-8",
     )
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    cleared = []
+    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/switch", json={"path": str(path)})
 
@@ -744,7 +745,7 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
         "title": "Witch · Blood Mage · 90 ур.",
         "path": str(path),
     }
-    assert mainmod.pobmod._cache == {}
+    assert cleared == ["cache"]
     cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == str(path)
     items = client.get("/api/history").json()["items"]
@@ -767,16 +768,17 @@ def test_switch_invalid_path_or_xml(client, tmp_path):
     }
 
 
-def test_reload_contract_and_cache_reset(client):
+def test_reload_contract_and_cache_reset(client, monkeypatch):
     mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    cleared = []
+    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/reload")
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "title": "Witch · Blood Mage · 84 ур."}
     assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert cleared == ["cache"]
 
 
 @pytest.mark.usefixtures("no_build")
@@ -843,11 +845,12 @@ def test_applied_lists_entries(client):
     ]
 
 
-def test_unapply_removes_entry_by_slot_and_clears_caches(client):
+def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
     mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    cleared = []
+    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={"slot": "Ring 2"})
 
@@ -858,22 +861,23 @@ def test_unapply_removes_entry_by_slot_and_clears_caches(client):
         "items": [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}],
     }
     assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert cleared == ["cache"]
     assert appliedmod.load() == [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}]
 
 
-def test_unapply_without_slot_removes_all(client):
+def test_unapply_without_slot_removes_all(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
     mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    cleared = []
+    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={})
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "count": 0, "items": []}
     assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert cleared == ["cache"]
     assert appliedmod.load() == []
 
 

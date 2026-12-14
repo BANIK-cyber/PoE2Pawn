@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from corepy import dev as devmod
 from corepy import economy as economymod
 from corepy import main as mainmod
-from corepy import pob as pobmod
 from corepy import trade as trademod
+from corepy.engine import pob as pobmod
 from corepy.main import app
 from corepy.store import paths
 
@@ -190,7 +190,7 @@ def test_tree_contract_and_cache(client, monkeypatch, build_xml):
         calls.append({"xml": xml_text, "depth": depth, "limit": limit, "pairs_top": pairs_top})
         return nodes
 
-    monkeypatch.setattr(pobmod.pob_calc, "calc_tree", fake_calc_tree)
+    monkeypatch.setattr(pobmod, "calc_tree", fake_calc_tree)
     first = client.get("/api/tree").json()
     second = client.get("/api/tree").json()
     assert first == {"ok": True, "nodes": nodes}
@@ -205,7 +205,7 @@ def test_tree_pob_error_is_ok_false(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("дерево не посчиталось")
 
-    monkeypatch.setattr(pobmod.pob_calc, "calc_tree", boom)
+    monkeypatch.setattr(pobmod, "calc_tree", boom)
     r = client.get("/api/tree")
     assert r.status_code == 200
     assert r.json() == {"ok": False, "error": "PoB: дерево не посчиталось"}

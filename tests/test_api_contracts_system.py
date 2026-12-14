@@ -3,11 +3,13 @@
 Ожидаемые коды и формы — baseline этапа 1: тесты зелёные на текущем коде
 и закрепляют HTTP-контракт перед его переносом.
 """
+import inspect
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -157,6 +159,25 @@ def test_settings_post_saves_user_config(client, isolated_writable):
     assert got["divineRate"] == 12.5
 
 
+def test_settings_reports_pob_error_when_engine_unavailable(client, monkeypatch):
+    monkeypatch.setattr(mainmod.pobmod, "available", lambda: False)
+    monkeypatch.setattr(
+        mainmod.pobmod,
+        "engine",
+        SimpleNamespace(
+            error="Path of Building не найден", available=lambda: False
+        ),
+    )
+
+    r = client.get("/api/settings")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["pobAvailable"] is False
+    assert body["pobError"] == "Path of Building не найден"
+
+
 def test_settings_post_reports_restart_when_pob_path_changes(client, isolated_writable, tmp_path):
     new_pob = str(tmp_path / "PathOfBuilding")
     r = client.post("/api/settings", json={"pobPath": new_pob})
@@ -261,14 +282,18 @@ def test_debug_pob_reports_pob_dir_and_lua_error_on_fake_engine(client):
 
 
 def test_debug_pob_returns_lua_types_when_engine_answers(client, monkeypatch):
-    def fake_lua_global(_pc, _name):
-        return "function/table/function"
+    expected = {
+        "pob_dir": "/fake/PathOfBuilding",
+        "cwd": os.getcwd(),
+        "lua_types": "function/table/function",
+    }
 
-    monkeypatch.setattr(mainmod, "_lua_global", fake_lua_global)
+    monkeypatch.setattr(mainmod.pobmod, "diagnostics", lambda: dict(expected))
     r = client.get("/api/debug-pob")
     assert r.status_code == 200
-    body = r.json()
-    assert body["lua_types"] == "function/table/function"
+    assert r.json() == expected
+    assert not hasattr(mainmod, "_lua_global")
+    assert "pob_calc" not in inspect.getsource(mainmod)
 
 
 def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):

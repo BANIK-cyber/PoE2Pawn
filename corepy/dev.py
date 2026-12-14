@@ -4,7 +4,7 @@ import os
 import xml.etree.ElementTree as ET
 
 from . import parser as itemparser  # noqa: F401
-from .pob import pob_calc, calc_many
+from .engine import pob as enginemod
 
 from .store import paths
 
@@ -147,7 +147,7 @@ def _group_gems_classified(build, xml_text, group):
 
 
 def _with_item(xml_text, item_text, slot):
-    return pob_calc.equip(xml_text, item_text, slot)
+    return enginemod.equip(xml_text, item_text, slot)
 
 
 def _support_candidates(build, xml_text):
@@ -239,7 +239,7 @@ def measure_supports(build, base, xml_text, workers: int = 4):
     swaps = support_swaps(build, xml_text)
     if not swaps:
         return []
-    calcs = calc_many([s[3] for s in swaps], workers=workers)
+    calcs = enginemod.calc_many([s[3] for s in swaps], workers=workers)
     rows = []
     for (xml_index, old, cand, _x), calc in zip(swaps, calcs):
         dps = _dps(calc)
@@ -336,7 +336,7 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = 
         if runs >= 8:
             break
 
-    calcs = calc_many([j[2] for j in jobs], workers=workers)
+    calcs = enginemod.calc_many([j[2] for j in jobs], workers=workers)
 
     rows = []
     for (kind, meta, _), calc in zip(jobs, calcs):

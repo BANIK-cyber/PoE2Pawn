@@ -152,7 +152,7 @@ def compare_builds(mine, ref, mine_pob=None, ref_pob=None):
 import copy
 import xml.etree.ElementTree as ET
 
-from . import pob as pobmod
+from .engine import pob as pobmod
 
 COMPARE_METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
 
@@ -233,7 +233,7 @@ def group_gems(xml_text, group=None):
 
 def apply_slot(my_xml, slot_name, item_text):
     """Подставляет предмет в слот копии XML (через готовый equip)."""
-    return pobmod.pob_calc.equip(my_xml, item_text, slot_name)
+    return pobmod.equip(my_xml, item_text, slot_name)
 
 
 def apply_supports(my_xml, ref_xml, group=None):

@@ -7,19 +7,23 @@ from pathlib import Path
 import pytest
 
 import corepy.main as mainmod  # noqa: F401  # импорт идёт после подмены в conftest
-from corepy import parser, pob, trade
+from corepy import parser, trade
+from corepy.engine import pob as pobmod
 from corepy.store import config, paths
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
+# Импорт модулей (в том числе corepy.main) не должен прогревать Lua.
+IMPORT_TIME_CALLS = list(sys.modules["pob_calc"].calls)
+
 
 def test_fake_pob_calc_installed_before_main_import():
     fake = sys.modules["pob_calc"]
-    assert pob.pob_calc is fake
     assert fake.__file__ == "<tests/fake pob_calc>"
-    assert pob.available() is True
-    assert ("ensure_ready",) in fake.calls, "движок прогрет ещё при импорте corepy.pob"
+    assert IMPORT_TIME_CALLS == [], "импорт не должен вызывать ensure_ready/prepare"
+    assert pobmod.available() is True
+    assert ("ensure_ready",) in fake.calls, "первое обращение к движку греет Lua"
     real_tools = (ROOT / "tools" / "pob_calc.py").resolve()
     loaded_files = {
         Path(module.__file__).resolve()

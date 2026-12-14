@@ -4,7 +4,6 @@ import json
 import os
 
 from .. import parser as itemparser  # noqa: F401  (совместимость импорта)
-from ..pob import pob_calc
 from . import paths
 
 
@@ -46,7 +45,7 @@ def remove(slot=None):
     return items
 
 
-def effective_xml(xml_text):
+def effective_xml(xml_text, equip):
     """Возвращает XML с надетыми виртуальными предметами."""
     items = load()
     if not items:
@@ -58,7 +57,7 @@ def effective_xml(xml_text):
         if not slot or not text:
             continue
         try:
-            result = pob_calc.equip(result, text, slot)
+            result = equip(result, text, slot)
         except Exception:  # noqa: BLE001
             continue
     return result
