@@ -27,7 +27,10 @@ def build_router(ctx) -> APIRouter:
     @router.post("/api/settings")
     def post_settings(req: SettingsRequest):
         return ctx.settings.update(
-            pob_path=req.pobPath, league=req.league, divine_rate=req.divineRate
+            pob_path=req.pobPath,
+            league=req.league,
+            divine_rate=req.divineRate,
+            pob_path_set="pobPath" in req.model_fields_set,
         )
 
     @router.get("/api/log")

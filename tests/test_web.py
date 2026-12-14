@@ -49,7 +49,12 @@ ROUTE_CASES = (
         "/api/settings",
         {"pobPath": "/tmp/pob", "league": "Лига", "divineRate": 12.5},
         "settings.update",
-        {"pob_path": "/tmp/pob", "league": "Лига", "divine_rate": 12.5},
+        {
+            "pob_path": "/tmp/pob",
+            "league": "Лига",
+            "divine_rate": 12.5,
+            "pob_path_set": True,
+        },
     ),
     ("GET", "/api/log", None, "system.log", {}),
     ("POST", "/api/rebuild", None, "system.rebuild", {}),
@@ -382,6 +387,35 @@ def test_route_calls_service_through_context(
     assert len(calls) == 1
     _name, args, kwargs = calls[0]
     assert _canonical_call(call_name, args, kwargs) == expected_arguments
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_arguments"),
+    [
+        (
+            {"league": "Лига"},
+            {"pob_path": None, "league": "Лига", "divine_rate": None, "pob_path_set": False},
+        ),
+        (
+            {"pobPath": None},
+            {"pob_path": None, "league": None, "divine_rate": None, "pob_path_set": True},
+        ),
+    ],
+    ids=["without-pob-path", "explicit-null-pob-path"],
+)
+def test_post_settings_reports_pob_path_presence_to_service(
+    web_stack, payload, expected_arguments
+):
+    web_stack.ctx.calls.clear()
+
+    response = web_stack.client.post("/api/settings", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "service": "settings.update"}
+    calls = web_stack.ctx.calls_to("settings.update")
+    assert len(calls) == 1
+    _name, args, kwargs = calls[0]
+    assert _canonical_call("settings.update", args, kwargs) == expected_arguments
 
 
 def test_web_schemas_are_fourteen_request_models():

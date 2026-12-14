@@ -348,6 +348,211 @@ def test_settings_get_reports_pob_path_from_bundled_pob_dir(client, monkeypatch,
     }
 
 
+@pytest.mark.parametrize(
+    ("payload", "expected_league"),
+    [
+        ({"league": "Новая лига"}, "Новая лига"),
+        ({"divineRate": 12.5}, settingsmod.DEFAULTS["league"]),
+    ],
+    ids=["league-only", "divine-rate-only"],
+)
+def test_settings_post_without_pob_path_keeps_user_pob_path(
+    client, monkeypatch, tmp_path, payload, expected_league
+):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    (bundle / "config.json").write_text(
+        json.dumps({"buildPath": "bundle.xml"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (writable / "config.json").write_text(
+        json.dumps({"pobPath": "/old"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.post("/api/settings", json=payload)
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "ok": True,
+        "pobPath": "/old",
+        "league": expected_league,
+        "restart": False,
+        "effectivePob": None,
+    }
+    saved = json.loads((writable / "config.json").read_text(encoding="utf-8"))
+    assert saved["pobPath"] == "/old"
+    for key, value in payload.items():
+        assert saved[key] == value
+    got = client.get("/api/settings").json()
+    assert set(got) == {
+        "ok",
+        "pobPath",
+        "detectedPob",
+        "effectivePob",
+        "league",
+        "divineRate",
+        "pobAvailable",
+        "pobError",
+        "buildPath",
+    }
+    assert got["pobPath"] == "/old"
+    assert got["league"] == expected_league
+
+
+@pytest.mark.parametrize(
+    ("pob_path", "bundled_pob"),
+    [
+        (None, "/bundled/pob"),
+        ("", "/bundled/pob"),
+        (None, None),
+        ("", None),
+    ],
+    ids=[
+        "null-bundled",
+        "empty-bundled",
+        "null-without-bundled",
+        "empty-without-bundled",
+    ],
+)
+def test_settings_post_explicit_clear_removes_user_pob_path_and_pob_dir(
+    client, monkeypatch, tmp_path, pob_path, bundled_pob
+):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    bundle_cfg = {"buildPath": "bundle.xml"}
+    if bundled_pob is not None:
+        bundle_cfg["pobPath"] = bundled_pob
+    bundle_text = json.dumps(bundle_cfg, ensure_ascii=False)
+    (bundle / "config.json").write_text(bundle_text, encoding="utf-8")
+    (writable / "config.json").write_text(
+        json.dumps(
+            {
+                "pobPath": "/user/pob",
+                "pobDir": "/user/pob-dir",
+                "league": "Лига пользователя",
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.post("/api/settings", json={"pobPath": pob_path})
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "ok": True,
+        "pobPath": bundled_pob,
+        "league": "Лига пользователя",
+        "restart": False,
+        "effectivePob": None,
+    }
+    saved = json.loads((writable / "config.json").read_text(encoding="utf-8"))
+    assert saved == {"league": "Лига пользователя"}
+    assert (bundle / "config.json").read_text(encoding="utf-8") == bundle_text
+    got = client.get("/api/settings").json()
+    assert set(got) == {
+        "ok",
+        "pobPath",
+        "detectedPob",
+        "effectivePob",
+        "league",
+        "divineRate",
+        "pobAvailable",
+        "pobError",
+        "buildPath",
+    }
+    assert got["pobPath"] == bundled_pob
+    assert got["league"] == "Лига пользователя"
+
+
+def test_settings_post_new_pob_path_migrates_user_pob_dir_and_restarts(
+    client, monkeypatch, tmp_path
+):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    old_pob = tmp_path / "old-pob"
+    old_pob.mkdir()
+    (old_pob / "lua51.dll").write_text("", encoding="utf-8")
+    new_pob = tmp_path / "new-pob"
+    bundle_text = json.dumps({"buildPath": "bundle.xml"}, ensure_ascii=False)
+    (bundle / "config.json").write_text(bundle_text, encoding="utf-8")
+    (writable / "config.json").write_text(
+        json.dumps({"pobDir": str(old_pob)}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.post("/api/settings", json={"pobPath": str(new_pob)})
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "ok": True,
+        "pobPath": str(new_pob),
+        "league": settingsmod.DEFAULTS["league"],
+        "restart": True,
+        "effectivePob": None,
+    }
+    saved = json.loads((writable / "config.json").read_text(encoding="utf-8"))
+    assert saved == {"pobPath": str(new_pob)}
+    assert (bundle / "config.json").read_text(encoding="utf-8") == bundle_text
+    got = client.get("/api/settings").json()
+    assert set(got) == {
+        "ok",
+        "pobPath",
+        "detectedPob",
+        "effectivePob",
+        "league",
+        "divineRate",
+        "pobAvailable",
+        "pobError",
+        "buildPath",
+    }
+    assert got["pobPath"] == str(new_pob)
+
+
+def test_settings_post_same_pob_path_does_not_restart(client, monkeypatch, tmp_path):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    pob = tmp_path / "pob"
+    pob.mkdir()
+    (pob / "lua51.dll").write_text("", encoding="utf-8")
+    (bundle / "config.json").write_text(
+        json.dumps({"buildPath": "bundle.xml"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (writable / "config.json").write_text(
+        json.dumps({"pobPath": str(pob)}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.post("/api/settings", json={"pobPath": str(pob)})
+
+    assert r.status_code == 200
+    assert r.json() == {
+        "ok": True,
+        "pobPath": str(pob),
+        "league": settingsmod.DEFAULTS["league"],
+        "restart": False,
+        "effectivePob": str(pob),
+    }
+
+
 def test_log_returns_tail_of_200_lines_and_data_dir(client, isolated_writable):
     lines = [f"строка {number}\n" for number in range(1, 251)]
     (isolated_writable / "poe.log").write_text("".join(lines), encoding="utf-8")
