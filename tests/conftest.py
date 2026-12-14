@@ -206,7 +206,9 @@ def _reset_caches():
         dev._gems = None
     main = sys.modules.get("corepy.main")
     if main is not None:
-        main._heavy_cache.clear()
+        ctx = getattr(main, "ctx", None)
+        if ctx is not None:
+            ctx.cache.clear()
     for name in ("corepy.trade", "corepy.market.trade"):
         trade = sys.modules.get(name)
         if trade is not None:

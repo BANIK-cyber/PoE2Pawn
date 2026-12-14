@@ -7,6 +7,12 @@ from ..store import paths
 _db_cache = None
 
 
+def clear_cache() -> None:
+    """Сбрасывает кэш справочника баз."""
+    global _db_cache
+    _db_cache = None
+
+
 def load_db(path: str | None = None) -> dict:
     global _db_cache
     if _db_cache is None:

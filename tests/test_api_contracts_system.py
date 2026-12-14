@@ -15,7 +15,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
+from corepy.engine import pob as pobmod
 from corepy.main import app
+from corepy.store import config as settingsmod
 from corepy.store import paths
 
 # Служебные маршруты FastAPI не входят в реестр проекта.
@@ -160,9 +162,9 @@ def test_settings_post_saves_user_config(client, isolated_writable):
 
 
 def test_settings_reports_pob_error_when_engine_unavailable(client, monkeypatch):
-    monkeypatch.setattr(mainmod.pobmod, "available", lambda: False)
+    monkeypatch.setattr(pobmod, "available", lambda: False)
     monkeypatch.setattr(
-        mainmod.pobmod,
+        pobmod,
         "engine",
         SimpleNamespace(
             error="Path of Building не найден", available=lambda: False
@@ -698,7 +700,7 @@ def test_unhandled_exception_returns_500_and_keeps_process_alive(error_client, m
     def fail_detect_pob():
         raise RuntimeError("подмена detect_pob")
 
-    monkeypatch.setattr(mainmod.settingsmod, "detect_pob", fail_detect_pob)
+    monkeypatch.setattr(settingsmod, "detect_pob", fail_detect_pob)
     r = error_client.get("/api/settings")
     assert r.status_code == 500
     body = r.json()

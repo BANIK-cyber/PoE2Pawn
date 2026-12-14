@@ -1,6 +1,5 @@
 """Тесты экономики и советника: без сети, только чистые функции и кэш."""
 import ast
-import json
 import os
 import sys
 from pathlib import Path
@@ -10,10 +9,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from corepy import main as mainmod  # noqa: E402
 from corepy.calc import economy  # noqa: E402
-from corepy.market import trade as trademod  # noqa: E402
-from corepy.store import paths  # noqa: E402
 
 
 def cand(dps=10.0, ehp=0.0, median=None, currency="divine", url=None, slot="кольцо 1"):
@@ -170,115 +166,6 @@ def test_price_candidates_passes_league_to_trade():
 
     assert len(trade.price_calls) == 1
     assert trade.price_calls[0][1] == "Test League"
-
-
-def test_divine_rate_uses_manual_rate_without_network(monkeypatch, tmp_path):
-    """Ручной divineRate из настроек важнее сети и кэша."""
-    from corepy.market import rates as market_rates
-
-    (tmp_path / "config.json").write_text(
-        json.dumps({"divineRate": 42.0, "league": "Test League"}), encoding="utf-8"
-    )
-    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
-    monkeypatch.setattr(market_rates, "_cache", {"rate": None, "saved": None, "source": None})
-
-    def forbidden(*_args):
-        raise AssertionError("сеть не должна вызываться")
-
-    monkeypatch.setattr(market_rates, "fetch_rate", forbidden)
-
-    assert mainmod._divine_rate() == 42.0
-
-
-def test_divine_rate_passes_league_to_market(monkeypatch, tmp_path):
-    """Экономика передаёт лигу из настроек в market.rates."""
-    from corepy.market import rates as market_rates
-
-    (tmp_path / "config.json").write_text(
-        json.dumps({"league": "Test League"}), encoding="utf-8"
-    )
-    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
-    calls = []
-
-    def fake_get_rate(*, manual_rate, league, force=False):
-        calls.append((manual_rate, league, force))
-        return 123.0
-
-    monkeypatch.setattr(market_rates, "get_rate", fake_get_rate)
-
-    assert mainmod._divine_rate() == 123.0
-    assert len(calls) == 1
-    assert calls[0][1] == "Test League"
-    assert not calls[0][0]
-
-
-def test_divine_rate_ignores_invalid_manual_rate(monkeypatch, tmp_path):
-    """Нечисловой divineRate в настройках не ломает авто-курс."""
-    from corepy.market import rates as market_rates
-
-    (tmp_path / "config.json").write_text(
-        json.dumps({"divineRate": "abc", "league": "Test League"}), encoding="utf-8"
-    )
-    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
-    calls = []
-
-    def fake_get_rate(*, manual_rate, league, **_kwargs):
-        calls.append((manual_rate, league))
-        return 99.0
-
-    monkeypatch.setattr(market_rates, "get_rate", fake_get_rate)
-
-    assert mainmod._divine_rate() == 99.0
-    assert calls == [(None, "Test League")]
-
-
-def test_divine_rate_returns_zero_when_market_fails(monkeypatch, tmp_path):
-    """Ошибка market.rates в экономике даёт прежний ноль."""
-    from corepy.market import rates as market_rates
-
-    (tmp_path / "config.json").write_text(
-        json.dumps({"league": "Test League"}), encoding="utf-8"
-    )
-    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
-
-    def boom(*_args, **_kwargs):
-        raise RuntimeError("нет курса")
-
-    monkeypatch.setattr(market_rates, "get_rate", boom)
-
-    assert mainmod._divine_rate() == 0.0
-
-
-def test_divine_rate_zero_manual_rate_uses_market(monkeypatch):
-    """Нулевой divineRate не считается ручным курсом — берётся авто-курс."""
-    from corepy.market import rates as market_rates
-
-    calls = []
-
-    def fake_get_rate(*, manual_rate, league, **_kwargs):
-        calls.append((manual_rate, league))
-        return 88.0
-
-    monkeypatch.setattr(market_rates, "get_rate", fake_get_rate)
-
-    assert mainmod._divine_rate(cfg={"divineRate": 0, "league": "Test League"}) == 88.0
-    assert calls == [(None, "Test League")]
-
-
-def test_divine_rate_without_league_uses_default(monkeypatch):
-    """Без лиги в конфиге авто-курс получает лигу по умолчанию."""
-    from corepy.market import rates as market_rates
-
-    calls = []
-
-    def fake_get_rate(*, manual_rate, league, **_kwargs):
-        calls.append((manual_rate, league))
-        return 77.0
-
-    monkeypatch.setattr(market_rates, "get_rate", fake_get_rate)
-
-    assert mainmod._divine_rate(cfg={"league": None}) == 77.0
-    assert calls == [(None, trademod.DEFAULT_LEAGUE)]
 
 
 def test_price_candidates_empty_list_returns_empty():

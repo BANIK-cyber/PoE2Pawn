@@ -12,8 +12,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
 from . import overlay as overlaymod
+from .app.context import create_context
 from .calc import advice as advicemod
-from .calc import applied as calc_applied
 from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
 from .calc import compare as comparemod
 from .calc import dev as devmod
@@ -22,7 +22,6 @@ from .calc import economy as economymod
 from .calc import itemcompare
 from .calc import whatif as whatifmod
 from .engine import pob as pobmod
-from .market import rates as ratesmod
 from .market import trade as trademod
 from .store import applied as appliedmod
 from .store import applog, paths
@@ -31,6 +30,7 @@ from .store import datasets as datasetsmod
 from .store import history as historymod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
+ctx = create_context()
 
 
 @app.exception_handler(Exception)
@@ -47,15 +47,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI_DIR = os.path.join(ROOT, "ui-web")
 
 
-def _build_path():
-    return settingsmod.load().get("buildPath")
-
-
 def _load_build():
-    path = _build_path()
-    if not path or not os.path.exists(path):
-        return None
-    return buildmod.load_build(path)
+    return ctx.session.load_build()
 
 
 def _load_cfg():
@@ -63,82 +56,21 @@ def _load_cfg():
 
 
 def _divine_rate(cfg=None):
-    """Сколько хаоса в одном Divine.
-
-    Ручной divineRate из настроек важнее; если его нет — берём авто-курс
-    (кэш 2 часа, при ошибке сети 0).
-    """
-    if cfg is None:
-        cfg = _load_cfg()
-    try:
-        value = float(cfg.get("divineRate") or 0)
-    except (TypeError, ValueError):
-        value = 0
-    manual = value if value > 0 else None
-    if manual is not None:
-        return manual
-    try:
-        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
-        return ratesmod.get_rate(manual_rate=manual, league=league)
-    except Exception:  # noqa: BLE001
-        return 0.0
+    """Сколько хаоса в одном Divine; семантику держит RatesService."""
+    return ctx.rates.divine_rate(cfg)
 
 
 def _effective():
-    """Билд с учётом виртуально надетых предметов.
-
-    Возвращает (build, xml_text, calc) — calc посчитан PoB и нужен, чтобы
-    диагностика опиралась на реальные цифры, а не на XML без предметов.
-    """
-    b = _load_build()
-    if not b:
-        return None, None, None
-    with open(b["path"], encoding="utf-8-sig") as f:
-        xml = f.read()
-    entries = appliedmod.load()
-    if not entries:
-        return b, xml, None
-    eff = calc_applied.effective_xml(xml, entries, pobmod.equip)
-    calc = pobmod.calc_xml(eff)
-    b = dict(b)
-    b["stats"] = dict(b["stats"])
-    b["stats"].update(calc_applied.stats_from_pob(calc))
-    b["slots"] = dict(b["slots"])
-    for entry in entries:
-        slot = entry.get("slot")
-        if not slot:
-            continue
-        parsed = parser.parse_item(entry.get("item") or "")
-        if parsed:
-            parsed["pobSlot"] = slot
-            b["slots"][slot] = parsed
-    return b, eff, calc
-
-
-_heavy_cache = {}
-
-
-def _cache_key(name):
-    """Ключ кэша тяжёлых расчётов: файл билда + время изменения."""
-    b = _load_build()
-    if not b:
-        return None
-    try:
-        st = os.stat(b["path"])
-        return (name, b["path"], st.st_mtime, st.st_size)
-    except OSError:
-        return None
+    """Билд с учётом виртуально надетых предметов; см. BuildSession."""
+    return ctx.session.load_effective()
 
 
 def _cached(name, compute):
-    key = _cache_key(name)
-    if key and key in _heavy_cache:
-        return _heavy_cache[key]
-    value = compute()
-    if key and value and value.get("ok"):
-        _heavy_cache.clear()
-        _heavy_cache[key] = value
-    return value
+    return ctx.cache.get_or_compute(ctx.session.cache_key(name), compute)
+
+
+def _peek(name):
+    return ctx.cache.peek(ctx.session.cache_key(name))
 
 
 class ItemRequest(BaseModel):
@@ -666,14 +598,14 @@ def post_apply(req: ApplyRequest):
             pass
     name = item.get("name") or ""
     appliedmod.add(slot, item.get("pobText") or req.text, name)
-    _heavy_cache.clear()
+    ctx.cache.clear()
     return {"ok": True, "slot": slot, "name": name, "count": len(appliedmod.load())}
 
 
 @app.post("/api/unapply")
 def post_unapply(req: UnapplyRequest):
     items = appliedmod.remove(req.slot)
-    _heavy_cache.clear()
+    ctx.cache.clear()
     # цифры PoB изменились — сбрасываем кэш расчётов по XML
     pobmod.cache_clear()
     return {"ok": True, "count": len(items), "items": items}
@@ -689,7 +621,7 @@ def get_applied():
 @app.post("/api/reload")
 def post_reload():
     """Перечитать билд с диска и сбросить кэши (как F5 в старом окне)."""
-    _heavy_cache.clear()
+    ctx.cache.clear()
     pobmod.cache_clear()
     parser._db_cache = None
     b = _load_build()
@@ -706,35 +638,14 @@ class SettingsRequest(BaseModel):
 
 @app.get("/api/settings")
 def get_settings():
-    cfg = settingsmod.load()
-    return {
-        "ok": True,
-        "pobPath": cfg.get("pobPath"),
-        "detectedPob": settingsmod.detect_pob(),
-        "effectivePob": settingsmod.effective_pob_path(),
-        "league": cfg.get("league"),
-        "divineRate": cfg.get("divineRate") or 0,
-        "pobAvailable": pobmod.available(),
-        "pobError": pobmod.engine.error,
-        "buildPath": cfg.get("buildPath"),
-    }
+    return ctx.settings.get()
 
 
 @app.post("/api/settings")
 def post_settings(req: SettingsRequest):
-    changes = {}
-    if req.pobPath is not None:
-        changes["pobPath"] = req.pobPath or None
-    if req.league is not None:
-        changes["league"] = req.league
-    if req.divineRate is not None:
-        changes["divineRate"] = req.divineRate
-    old_path = pobmod.configured_path()
-    cfg = settingsmod.save(changes)
-    applog.log(f"настройки: pobPath={cfg.get('pobPath')} league={cfg.get('league')}")
-    needs_restart = bool(req.pobPath and req.pobPath != old_path)
-    return {"ok": True, "pobPath": cfg.get("pobPath"), "league": cfg.get("league"),
-            "restart": needs_restart, "effectivePob": settingsmod.effective_pob_path()}
+    return ctx.settings.update(
+        pob_path=req.pobPath, league=req.league, divine_rate=req.divineRate
+    )
 
 
 @app.get("/api/log")
@@ -853,12 +764,6 @@ def get_doctor(deep: int = 0, budget: float = 1.0):
         return {"ok": False, "error": "билд не загружен"}
 
     advice = advicemod.build_advice(b)
-
-    def _peek(name):
-        key = _cache_key(name)
-        if key and key in _heavy_cache:
-            return _heavy_cache[key]
-        return None
 
     dev_rows = None
     tree_nodes = None

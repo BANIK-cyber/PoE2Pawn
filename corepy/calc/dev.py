@@ -71,6 +71,12 @@ def load_gems():
     return _gems
 
 
+def clear_cache() -> None:
+    """Сбрасывает кэш справочника камней."""
+    global _gems
+    _gems = None
+
+
 def _dps(calc):
     return float(calc.get("dps", 0)) + float(calc.get("dot", 0))
 

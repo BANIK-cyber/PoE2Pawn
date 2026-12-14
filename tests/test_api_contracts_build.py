@@ -53,7 +53,7 @@ def client():
 @pytest.fixture
 def no_build(monkeypatch):
     """Имитирует отсутствие выбранного билда в конфиге."""
-    monkeypatch.setattr(mainmod, "_build_path", lambda: None)
+    monkeypatch.setattr(mainmod.ctx.session, "current_path", lambda: None)
 
 
 def _state_paths():
@@ -544,15 +544,15 @@ def test_is_item_contract(client, text, is_item, is_russian):
 
 def test_is_item_does_not_change_state(client):
     before = _state_snapshot()
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
-    cache_before = dict(mainmod._heavy_cache)
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
+    cache_before = mainmod.ctx.cache.peek(("sentinel",))
 
     for text in (RING, "просто текст"):
         response = client.post("/api/is-item", json={"text": text})
         assert response.status_code == 200
 
     assert _state_snapshot() == before
-    assert mainmod._heavy_cache == cache_before
+    assert mainmod.ctx.cache.peek(("sentinel",)) == cache_before
 
 
 def test_compare_items_contract(client):
@@ -817,7 +817,7 @@ def test_switch_invalid_path_or_xml(client, tmp_path):
 
 
 def test_reload_contract_and_cache_reset(client, monkeypatch):
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
     monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
@@ -825,7 +825,7 @@ def test_reload_contract_and_cache_reset(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "title": "Witch · Blood Mage · 84 ур."}
-    assert mainmod._heavy_cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
     assert cleared == ["cache"]
 
 
@@ -838,7 +838,7 @@ def test_reload_without_build_error(client):
 
 
 def test_apply_contract_and_cache_reset(client):
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
 
     response = client.post("/api/apply", json={"text": HELM})
 
@@ -849,7 +849,7 @@ def test_apply_contract_and_cache_reset(client):
         "name": "Test Helm",
         "count": 1,
     }
-    assert mainmod._heavy_cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
     stored = json.loads(
         Path(paths.data_write("applied.json")).read_text(encoding="utf-8")
     )
@@ -896,7 +896,7 @@ def test_applied_lists_entries(client):
 def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
     monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
@@ -908,7 +908,7 @@ def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
         "count": 1,
         "items": [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}],
     }
-    assert mainmod._heavy_cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
     assert cleared == ["cache"]
     assert appliedmod.load() == [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}]
 
@@ -916,7 +916,7 @@ def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
 def test_unapply_without_slot_removes_all(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
     monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
 
@@ -924,7 +924,7 @@ def test_unapply_without_slot_removes_all(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "count": 0, "items": []}
-    assert mainmod._heavy_cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
     assert cleared == ["cache"]
     assert appliedmod.load() == []
 

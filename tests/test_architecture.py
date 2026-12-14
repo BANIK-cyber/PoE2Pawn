@@ -436,15 +436,28 @@ def test_calc_applied_keeps_xml_part_without_store_or_engine():
     )
 
 
-def test_main_uses_calc_applied_for_xml_part():
-    path = CORE / "main.py"
+def test_app_session_uses_calc_applied_for_xml_part():
+    path = CORE / "app" / "session.py"
     assert "corepy.calc.applied" in _imported_names(path)
     source = path.read_text(encoding="utf-8")
     assert "effective_xml(" in source
     assert "stats_from_pob(" in source
-    assert "appliedmod.effective_xml" not in source
-    assert "appliedmod.stats_from_pob" not in source
-    assert "appliedmod.key_for" not in source
+    main_source = (CORE / "main.py").read_text(encoding="utf-8")
+    assert "effective_xml(" not in main_source
+    assert "stats_from_pob(" not in main_source
+    assert "appliedmod.effective_xml" not in main_source
+    assert "appliedmod.stats_from_pob" not in main_source
+    assert "appliedmod.key_for" not in main_source
+
+
+def test_app_package_does_not_import_fastapi():
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / "app")
+        for name in _imported_names(path)
+        if name == "fastapi" or name.startswith("fastapi.")
+    ]
+    assert offenders == []
 
 
 def test_fetch_mods_imports_calc_parser():

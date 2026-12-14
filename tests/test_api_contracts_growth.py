@@ -179,7 +179,7 @@ def test_dev_is_cached_for_same_build(client, monkeypatch):
 def test_dev_cache_invalidates_when_build_changes(client, monkeypatch, tmp_path, build_xml):
     build_path = tmp_path / "build.xml"
     build_path.write_text(build_xml, encoding="utf-8")
-    monkeypatch.setattr(mainmod, "_build_path", lambda: str(build_path))
+    monkeypatch.setattr(mainmod.ctx.session, "current_path", lambda: str(build_path))
     calls = []
 
     def fake_measure(*_args, **_kwargs):
