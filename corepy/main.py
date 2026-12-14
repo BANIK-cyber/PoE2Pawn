@@ -16,7 +16,7 @@ from . import (parser, build as buildmod, advice as advicemod, combat as combatm
                trade as trademod, history as historymod, baserebuild, applied as appliedmod,
                overlay as overlaymod, itemcompare,
                settings as settingsmod, applog, economy as economymod,
-               doctor as doctormod)
+               doctor as doctormod, whatif as whatifmod)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -848,6 +848,33 @@ def get_doctor(deep: int = 0, budget: float = 1.0):
         advice, dev_rows=dev_rows, tree_nodes=tree_nodes,
         advisor_data=advisor_data, calc=calc)
     return {"ok": True, **report, "deep": bool(deep)}
+
+
+class WhatIfRequest(BaseModel):
+    changes: list[dict] = []
+
+
+@app.post("/api/whatif")
+def post_whatif(req: WhatIfRequest):
+    """Примерка изменений на копии XML: было → стало."""
+    b, xml, calc = _effective()
+    if not b:
+        return {"ok": False, "error": "билд не загружен"}
+    try:
+        base = calc or pobmod.get_base(b["path"])
+    except Exception as e:  # noqa: BLE001
+        applog.log_exc("whatif/base", e)
+        return {"ok": False, "error": f"PoB: {e}"}
+
+    def calc_fn(xml_text):
+        return pobmod.calc_xml(xml_text, want_groups=False)
+
+    try:
+        result = whatifmod.simulate(xml, req.changes, calc=calc_fn)
+    except Exception as e:  # noqa: BLE001
+        applog.log_exc("whatif", e)
+        return {"ok": False, "error": f"PoB: {e}"}
+    return {"ok": True, **result}
 
 
 @app.post("/api/is-item")
