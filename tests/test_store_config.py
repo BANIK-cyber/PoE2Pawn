@@ -1,10 +1,64 @@
 """Тесты единого владельца config.json: слои, запись, атомарность, поиск PoB."""
 import json
 import os
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
 
 from corepy.store import config, paths
+
+_ROOT = Path(__file__).resolve().parents[1]
+
+_PROCESS_SAVE_SCRIPT = """
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from corepy.store import paths
+
+paths.BUNDLE = sys.argv[1]
+paths.WRITABLE = sys.argv[2]
+from corepy.store import config
+
+_real_dump = json.dump
+_real_dumps = json.dumps
+_real_replace = os.replace
+
+
+def _slow_dump(*args, **kwargs):
+    time.sleep(0.2)
+    return _real_dump(*args, **kwargs)
+
+
+def _slow_dumps(*args, **kwargs):
+    time.sleep(0.2)
+    return _real_dumps(*args, **kwargs)
+
+
+def _slow_replace(src, dst):
+    time.sleep(0.2)
+    return _real_replace(src, dst)
+
+
+json.dump = _slow_dump
+json.dumps = _slow_dumps
+os.replace = _slow_replace
+
+Path(sys.argv[3]).write_text("ready", encoding="utf-8")
+deadline = time.time() + 30
+while not Path(sys.argv[4]).exists():
+    if time.time() > deadline:
+        raise SystemExit("start timeout")
+    time.sleep(0.005)
+config.save({sys.argv[5]: sys.argv[6]})
+"""
 
 
 @pytest.fixture
@@ -21,6 +75,11 @@ def roots(monkeypatch, tmp_path):
 
 def _write_config(path, data):
     path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def _names_without_lock(writable):
+    """Имена файлов в WRITABLE без ожидаемого config.lock."""
+    return sorted(path.name for path in writable.iterdir() if path.name != "config.lock")
 
 
 def _make_lua51_dir(directory):
@@ -391,7 +450,7 @@ def test_save_writes_only_user_file_and_returns_merged_config(roots):
         "overlayX": 15,
     }
     assert bundled.read_bytes() == bundled_bytes
-    assert sorted(p.name for p in writable.iterdir()) == ["config.json"]
+    assert _names_without_lock(writable) == ["config.json"]
     assert result == {
         **config.DEFAULTS,
         "league": "Новая лига",
@@ -456,6 +515,7 @@ def test_save_keeps_existing_file_and_removes_temp_on_replace_error(monkeypatch,
     user = writable / "config.json"
     _write_config(user, {"league": "Исходная лига", "keep": True})
     original = user.read_bytes()
+    real_replace = os.replace
 
     def fail_replace(_src, _dst):
         raise OSError("сбой замены")
@@ -467,11 +527,26 @@ def test_save_keeps_existing_file_and_removes_temp_on_replace_error(monkeypatch,
 
     assert user.read_bytes() == original
     assert bundled.read_bytes() == bundled_bytes
-    assert sorted(p.name for p in writable.iterdir()) == ["config.json"]
+    assert _names_without_lock(writable) == ["config.json"]
     assert json.loads(user.read_text(encoding="utf-8")) == {
         "league": "Исходная лига",
         "keep": True,
     }
+
+    monkeypatch.setattr(os, "replace", real_replace)
+    result = config.save(changes={"league": "Новая лига"})
+
+    assert result == {
+        **config.DEFAULTS,
+        "league": "Новая лига",
+        "keep": True,
+        "unknownBundled": 1,
+    }
+    assert json.loads(user.read_text(encoding="utf-8")) == {
+        "league": "Новая лига",
+        "keep": True,
+    }
+    assert _names_without_lock(writable) == ["config.json"]
 
 
 def test_save_keeps_existing_file_and_removes_temp_on_write_error(monkeypatch, roots):
@@ -479,6 +554,8 @@ def test_save_keeps_existing_file_and_removes_temp_on_write_error(monkeypatch, r
     user = writable / "config.json"
     _write_config(user, {"league": "Исходная лига", "keep": True})
     original = user.read_bytes()
+    real_dump = json.dump
+    real_dumps = json.dumps
 
     def fail_dump(*_args, **_kwargs):
         raise OSError("сбой записи")
@@ -490,7 +567,348 @@ def test_save_keeps_existing_file_and_removes_temp_on_write_error(monkeypatch, r
         config.save(changes={"league": "Новая лига"})
 
     assert user.read_bytes() == original
-    assert sorted(p.name for p in writable.iterdir()) == ["config.json"]
+    assert _names_without_lock(writable) == ["config.json"]
+
+    monkeypatch.setattr(json, "dump", real_dump)
+    monkeypatch.setattr(json, "dumps", real_dumps)
+    result = config.save(changes={"league": "Новая лига"})
+
+    assert result == {**config.DEFAULTS, "league": "Новая лига", "keep": True}
+    assert json.loads(user.read_text(encoding="utf-8")) == {
+        "league": "Новая лига",
+        "keep": True,
+    }
+    assert _names_without_lock(writable) == ["config.json"]
+
+
+def test_save_migrates_user_pob_dir_to_pob_path(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(user, {"pobDir": "/old", "keep": 1})
+
+    result = config.save(changes={"league": "L"})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old", "keep": 1, "league": "L"}
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": "/old", "keep": 1, "league": "L"}
+    assert config.load() == result
+
+
+def test_save_migrates_user_pob_dir_when_user_pob_path_is_blank(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(user, {"pobPath": "", "pobDir": "/old", "keep": 1})
+
+    result = config.save(changes={"league": "L"})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old", "keep": 1, "league": "L"}
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": "/old", "keep": 1, "league": "L"}
+
+
+def test_save_migrates_user_pob_dir_when_user_pob_path_is_none(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(user, {"pobPath": None, "pobDir": "/old", "keep": 1})
+
+    result = config.save(changes={"league": "L"})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old", "keep": 1, "league": "L"}
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": "/old", "keep": 1, "league": "L"}
+
+
+def test_save_without_changes_still_migrates_user_pob_dir(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(user, {"pobDir": "/old", "keep": 1})
+
+    result = config.save(changes={})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old", "keep": 1}
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": "/old", "keep": 1}
+
+
+def test_save_keeps_user_pob_path_over_user_pob_dir(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(
+        user,
+        {"pobPath": "/old2", "pobDir": "/old", "triggerMin": 1},
+    )
+
+    result = config.save(changes={"triggerMax": 10})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old2", "triggerMin": 1, "triggerMax": 10}
+    assert "pobDir" not in saved
+    assert result == {
+        **config.DEFAULTS,
+        "pobPath": "/old2",
+        "triggerMin": 1,
+        "triggerMax": 10,
+    }
+
+
+def test_save_explicit_pob_path_wins_over_user_pob_dir(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    _write_config(user, {"pobDir": "/old", "keep": 1})
+
+    result = config.save(changes={"pobPath": "/new"})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/new", "keep": 1}
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": "/new", "keep": 1}
+
+
+def test_save_none_pob_path_clears_user_values_and_uses_bundled(
+    roots, monkeypatch, tmp_path
+):
+    bundle, writable = roots
+    bundled_pob = tmp_path / "bundled-pob"
+    _make_lua51_dir(bundled_pob)
+    _write_config(bundle / "config.json", {"pobPath": str(bundled_pob)})
+    user = writable / "config.json"
+    _write_config(
+        user,
+        {"pobPath": "/user-path", "pobDir": "/user-dir", "keep": 1},
+    )
+
+    def fail_detect():
+        raise AssertionError("detect_pob не должен вызываться")
+
+    monkeypatch.setattr(config, "detect_pob", fail_detect)
+
+    result = config.save(changes={"pobPath": None})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"keep": 1}
+    assert "pobPath" not in saved
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "pobPath": str(bundled_pob), "keep": 1}
+    assert config.load() == result
+    assert config.effective_pob_path() == str(bundled_pob)
+
+
+def test_save_empty_pob_path_clears_user_values_and_falls_back_to_detect(
+    roots, monkeypatch
+):
+    bundle, writable = roots
+    _write_config(bundle / "config.json", {"league": "Упакованная"})
+    user = writable / "config.json"
+    _write_config(
+        user,
+        {"pobPath": "/user-path", "pobDir": "/user-dir", "keep": 1},
+    )
+    monkeypatch.setattr(config, "detect_pob", lambda: "найденный PoB")
+
+    result = config.save(changes={"pobPath": ""})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"keep": 1}
+    assert "pobPath" not in saved
+    assert "pobDir" not in saved
+    assert result == {
+        **config.DEFAULTS,
+        "league": "Упакованная",
+        "keep": 1,
+    }
+    assert config.load() == result
+    assert config.effective_pob_path() == "найденный PoB"
+
+
+def test_save_migration_and_clear_preserve_foreign_and_unknown_keys(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    foreign = {
+        "triggerMin": 1,
+        "triggerMax": 500,
+        "keep": "да",
+        "unknown": {"nested": [1, 2]},
+    }
+    _write_config(user, {"pobDir": "/old", **foreign})
+
+    result = config.save(changes={"league": "L"})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"pobPath": "/old", "league": "L", **foreign}
+    assert result == {
+        **config.DEFAULTS,
+        "pobPath": "/old",
+        "league": "L",
+        **foreign,
+    }
+
+    result = config.save(changes={"pobPath": None})
+
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"league": "L", **foreign}
+    assert "pobPath" not in saved
+    assert "pobDir" not in saved
+    assert result == {**config.DEFAULTS, "league": "L", **foreign}
+
+
+def test_save_frozen_layout_writes_only_writable_and_skips_bundled_pob_dir(roots):
+    bundle, writable = roots
+    bundled = bundle / "config.json"
+    _write_config(
+        bundled,
+        {
+            "league": "Упакованная лига",
+            "pobPath": "bundle-pob-path",
+            "pobDir": "bundle-pob-dir",
+            "unknownBundled": True,
+        },
+    )
+    bundled_bytes = bundled.read_bytes()
+
+    result = config.save(changes={"league": "Новая лига", "keep": 1})
+
+    user = writable / "config.json"
+    assert user.exists()
+    saved = json.loads(user.read_text(encoding="utf-8"))
+    assert saved == {"league": "Новая лига", "keep": 1}
+    assert "pobPath" not in saved
+    assert "pobDir" not in saved
+    assert bundled.read_bytes() == bundled_bytes
+    assert sorted(path.name for path in bundle.iterdir()) == ["config.json"]
+    assert _names_without_lock(writable) == ["config.json"]
+    assert result == {
+        **config.DEFAULTS,
+        "league": "Новая лига",
+        "keep": 1,
+        "unknownBundled": True,
+        "pobPath": "bundle-pob-path",
+        "pobDir": "bundle-pob-dir",
+    }
+
+
+def test_save_replaces_broken_or_non_dict_user_config(roots):
+    _bundle, writable = roots
+    user = writable / "config.json"
+    user.write_text("{не json", encoding="utf-8")
+
+    result = config.save(changes={"league": "L"})
+
+    assert json.loads(user.read_text(encoding="utf-8")) == {"league": "L"}
+    assert result == {**config.DEFAULTS, "league": "L"}
+
+    user.write_text(json.dumps(["не", "словарь"]), encoding="utf-8")
+
+    result = config.save(changes={"keep": 1})
+
+    assert json.loads(user.read_text(encoding="utf-8")) == {"keep": 1}
+    assert result == {**config.DEFAULTS, "keep": 1}
+
+
+def test_save_concurrent_threads_keep_all_changes(monkeypatch, roots):
+    _bundle, writable = roots
+    _write_config(writable / "config.json", {"keep": "да", "triggerMin": 1})
+    real_dump = json.dump
+    real_dumps = json.dumps
+
+    def slow_dump(*args, **kwargs):
+        time.sleep(0.1)
+        return real_dump(*args, **kwargs)
+
+    def slow_dumps(*args, **kwargs):
+        time.sleep(0.1)
+        return real_dumps(*args, **kwargs)
+
+    monkeypatch.setattr(json, "dump", slow_dump)
+    monkeypatch.setattr(json, "dumps", slow_dumps)
+
+    count = 5
+    barrier = threading.Barrier(count)
+
+    def save_key(index):
+        barrier.wait(timeout=10)
+        return config.save({f"thread-{index}": index})
+
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        futures = [pool.submit(save_key, index) for index in range(count)]
+        for future in futures:
+            future.result(timeout=30)
+
+    saved = json.loads((writable / "config.json").read_text(encoding="utf-8"))
+    assert saved == {
+        "keep": "да",
+        "triggerMin": 1,
+        **{f"thread-{index}": index for index in range(count)},
+    }
+
+
+def test_save_concurrent_processes_keep_all_changes(roots, tmp_path):
+    bundle, writable = roots
+    _write_config(writable / "config.json", {"keep": "да", "triggerMin": 1})
+    go = tmp_path / "go"
+    ready = []
+    processes = []
+    for index in range(2):
+        ready_path = tmp_path / f"ready-{index}"
+        ready.append(ready_path)
+        processes.append(
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    _PROCESS_SAVE_SCRIPT,
+                    str(bundle),
+                    str(writable),
+                    str(ready_path),
+                    str(go),
+                    f"process-{index}",
+                    f"value-{index}",
+                ],
+                cwd=str(_ROOT),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
+        )
+    deadline = time.monotonic() + 30
+    while not all(path.exists() for path in ready):
+        if any(
+            process.poll() is not None and not path.exists()
+            for process, path in zip(processes, ready, strict=True)
+        ):
+            break
+        if time.monotonic() > deadline:
+            break
+        time.sleep(0.01)
+    if not all(path.exists() for path in ready):
+        for process in processes:
+            if process.poll() is None:
+                process.kill()
+        messages = [process.communicate()[1] for process in processes]
+        pytest.fail(f"процессы не дошли до сохранения: {messages}")
+
+    go.write_text("go", encoding="utf-8")
+    for process in processes:
+        try:
+            _out, err = process.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            pytest.fail("сохранение в процессе зависло")
+        assert process.returncode == 0, err
+
+    saved = json.loads((writable / "config.json").read_text(encoding="utf-8"))
+    assert saved == {
+        "keep": "да",
+        "triggerMin": 1,
+        "process-0": "value-0",
+        "process-1": "value-1",
+    }
 
 
 def test_get_reads_merged_config_and_fallback(roots):
