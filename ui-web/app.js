@@ -362,6 +362,31 @@ el("btnEconomy").addEventListener("click", async () => {
       Считается по минимальным предложениям, поэтому это нижняя граница цены,
       а не полная стоимость хорошего предмета.</div>`;
 });
+
+el("btnAdvisor").addEventListener("click", async () => {
+  const budget = parseFloat(el("budget").value) || 0;
+  el("economy").innerHTML = `<div class="muted">считаю лучшие апгрейды под бюджет… до минуты</div>`;
+  const r = await api(`/api/advisor?budget=${encodeURIComponent(budget)}`);
+  if (!r.ok) {
+    el("economy").innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`;
+    return;
+  }
+  const rows = (r.advice || []).map(a => {
+    const medal = a.place === 1 ? "🥇" : a.place === 2 ? "🥈" : "🥉";
+    const price = a.price || "цена неизвестна";
+    const link = a.url ? ` · <a href="${esc(a.url)}" target="_blank" style="color:var(--gold)">открыть поиск</a>` : "";
+    return `<div class="row-item ${a.place === 1 ? "ok" : ""}">
+      <div class="head"><span class="t">${medal} ${esc(a.slot)} · ${esc(a.mod)}</span>
+        <span class="val" style="color:var(--green)">+${a.dps.toFixed(1)}% урона</span></div>
+      <div class="d">${esc(price)} · эффективность ${a.per_currency} %/ед${link}</div>
+    </div>`;
+  }).join("");
+
+  el("economy").innerHTML = rows || `<div class="muted">${esc(r.note || "в бюджете ничего нет")}</div>`;
+  if (r.note) {
+    el("economy").innerHTML += `<div class="muted" style="font-size:12px;margin-top:6px">${esc(r.note)}</div>`;
+  }
+});
 el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
 el("btnTree").addEventListener("click", loadTree);
 
@@ -624,6 +649,7 @@ async function openSettings() {
   const r = await api("/api/settings");
   el("setPobPath").value = r.pobPath || r.effectivePob || "";
   el("setLeague").value = r.league || "";
+  el("setDivineRate").value = r.divineRate || "";
   el("setPobHint").textContent = r.pobAvailable
     ? `PoB работает: ${r.effectivePob}`
     : `PoB не найден${r.pobError ? ": " + r.pobError : ""} — укажи папку вручную`;
@@ -639,7 +665,8 @@ el("btnSettingsSave").addEventListener("click", async () => {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       pobPath: el("setPobPath").value.trim() || "",
-      league: el("setLeague").value.trim() || ""
+      league: el("setLeague").value.trim() || "",
+      divineRate: parseFloat(el("setDivineRate").value) || 0
     })
   });
   if (!r.ok) { el("setStatus").textContent = "не сохранилось"; return; }
