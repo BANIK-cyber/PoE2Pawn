@@ -19,6 +19,17 @@ def build_router() -> APIRouter:
     def app_js():
         return FileResponse(paths.ui_file("app.js"), media_type="application/javascript; charset=utf-8")
 
+    @router.get("/js/{name}.js")
+    def js_module(name: str):
+        # В URL разделитель пути может прийти как %5C: не пускаем имя за пределы ui-web/js.
+        safe = os.path.basename(name.replace("\\", "/"))
+        if safe != name:
+            return JSONResponse({"ok": False}, status_code=404)
+        path = paths.res("ui-web", "js", f"{safe}.js")
+        if not os.path.exists(path):
+            return JSONResponse({"ok": False}, status_code=404)
+        return FileResponse(path, media_type="application/javascript; charset=utf-8")
+
     @router.get("/styles.css")
     def styles():
         return FileResponse(paths.ui_file("styles.css"), media_type="text/css; charset=utf-8")

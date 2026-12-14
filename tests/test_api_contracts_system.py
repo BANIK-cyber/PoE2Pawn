@@ -68,7 +68,27 @@ EXPECTED_ROUTES = {
     ("GET", "/app.js"),
     ("GET", "/styles.css"),
     ("GET", "/assets/currency/{name}"),
+    ("GET", "/js/{name}.js"),
 }
+
+JS_MODULE_NAMES = (
+    "api",
+    "ui",
+    "state",
+    "browser",
+    "tabs",
+    "build",
+    "analysis",
+    "dev",
+    "plan",
+    "prices",
+    "ref",
+    "compare",
+    "item",
+    "dialogs",
+    "overlay",
+    "demo",
+)
 
 
 def _iter_routes(routes):
@@ -136,10 +156,9 @@ def isolated_writable(tmp_path, monkeypatch):
 def test_route_registry_has_exactly_baseline_routes():
     actual = _project_routes()
     assert actual == EXPECTED_ROUTES
-    assert len(actual) == 39
+    assert len(actual) == 40
     route_paths = {path for _method, path in actual}
     assert "/api/rates" not in route_paths
-    assert not any(path.startswith("/js/") for path in route_paths)
 
 
 def test_status_contract(client):
@@ -729,6 +748,49 @@ def test_currency_icon_returns_404_for_missing_and_without_extension(client):
         r = client.get(f"/assets/currency/{name}")
         assert r.status_code == 404
         assert r.json()["ok"] is False
+
+
+@pytest.mark.parametrize("name", JS_MODULE_NAMES)
+def test_js_module_is_served_with_javascript_media_type_and_file_content(client, name):
+    expected = (Path(paths.BUNDLE) / "ui-web" / "js" / f"{name}.js").read_bytes()
+    assert expected
+
+    r = client.get(f"/js/{name}.js")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/javascript; charset=utf-8"
+    assert r.content == expected
+
+
+def test_js_module_returns_404_json_for_missing_file(client):
+    r = client.get("/js/nope.js")
+    assert r.status_code == 404
+    assert r.json() == {"ok": False}
+
+
+def test_js_module_returns_404_for_backslash_path_outside_ui_web_js(client):
+    app_js = (Path(paths.BUNDLE) / "ui-web" / "app.js").read_bytes()
+
+    r = client.get("/js/..%5Capp.js")
+    assert r.status_code == 404
+    assert r.json() == {"ok": False}
+    assert r.content != app_js
+
+
+def test_js_module_returns_404_for_slash_path_outside_ui_web_js(client):
+    app_js = (Path(paths.BUNDLE) / "ui-web" / "app.js").read_bytes()
+
+    r = client.get("/js/..%2Fapp.js")
+    assert r.status_code == 404
+    assert r.content != app_js
+
+
+@pytest.mark.parametrize("path", ["/js/api.css", "/js/api"])
+def test_js_route_does_not_serve_non_js_paths(client, path):
+    api_js = (Path(paths.BUNDLE) / "ui-web" / "js" / "api.js").read_bytes()
+
+    r = client.get(path)
+    assert r.status_code == 404
+    assert r.content != api_js
 
 
 def test_unhandled_exception_returns_500_and_keeps_process_alive(error_client, monkeypatch, tmp_path):

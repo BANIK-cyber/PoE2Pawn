@@ -1100,7 +1100,17 @@ def test_route_handlers_are_defined_only_in_web_route_modules():
     static_files = {f"corepy/web/{name}.py" for name in WEB_ROUTE_MODULES if name not in WEB_API_ROUTE_MODULES}
     assert set(handlers) == api_files | static_files
     assert sum(len(handlers[file]) for file in api_files) == 35
-    assert sum(len(handlers[file]) for file in static_files) == 4
+    assert sum(len(handlers[file]) for file in static_files) == 5
+
+
+def test_js_route_is_defined_only_in_web_static_module():
+    users = {
+        _relative(path)
+        for path in _py_files(CORE)
+        for node in ast.walk(_tree(path))
+        if isinstance(node, ast.Constant) and node.value == "/js/{name}.js"
+    }
+    assert users == {"corepy/web/routes_static.py"}
 
 
 def test_web_models_are_only_fourteen_request_schemas():

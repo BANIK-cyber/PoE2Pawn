@@ -452,7 +452,7 @@ def test_router_builders_return_api_routers_for_context_and_static():
 
     static_router = routes_static.build_router()
     assert isinstance(static_router, APIRouter)
-    assert len(static_router.routes) == 4
+    assert len(static_router.routes) == 5
 
 
 def test_static_router_serves_ui_and_currency_icon_without_context(web_stack):
@@ -468,6 +468,11 @@ def test_static_router_serves_ui_and_currency_icon_without_context(web_stack):
     assert script.headers["content-type"] == "application/javascript; charset=utf-8"
     assert script.content
 
+    module = client.get("/js/api.js")
+    assert module.status_code == 200
+    assert module.headers["content-type"] == "application/javascript; charset=utf-8"
+    assert module.content
+
     styles = client.get("/styles.css")
     assert styles.status_code == 200
     assert styles.headers["content-type"] == "text/css; charset=utf-8"
@@ -482,6 +487,14 @@ def test_static_router_serves_ui_and_currency_icon_without_context(web_stack):
 @pytest.mark.parametrize("name", ["no-such-icon.png", "chaos"])
 def test_static_router_returns_404_json_for_bad_currency_icon(web_stack, name):
     response = web_stack.client.get(f"/assets/currency/{name}")
+
+    assert response.status_code == 404
+    assert response.json() == {"ok": False}
+
+
+@pytest.mark.parametrize("path", ["/js/nope.js", "/js/..%5Capp.js"])
+def test_static_router_returns_404_json_for_bad_js_module(web_stack, path):
+    response = web_stack.client.get(path)
 
     assert response.status_code == 404
     assert response.json() == {"ok": False}
