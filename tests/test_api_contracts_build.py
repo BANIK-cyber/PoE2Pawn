@@ -12,8 +12,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
+from corepy.calc import advice as advicemod
+from corepy.calc import combat as combatmod
+from corepy.calc import dev as devmod
 from corepy.calc import itemcompare, parser
 from corepy.engine import pob as pobmod
+from corepy.market import trade as trademod
 from corepy.store import applied as appliedmod
 from corepy.store import applog, config, paths
 from corepy.store import history as historymod
@@ -228,7 +232,7 @@ def test_plan_survives_trade_link_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("ссылка упала")
 
-    monkeypatch.setattr(mainmod.trademod, "attach_plan_links", boom)
+    monkeypatch.setattr(trademod, "attach_plan_links", boom)
 
     response = client.get("/api/plan")
 
@@ -242,7 +246,7 @@ def test_plan_survives_trade_link_error(client, monkeypatch):
 
 
 def test_plan_without_known_stats_has_null_trade_url_and_note(client, monkeypatch):
-    monkeypatch.setattr(mainmod.trademod, "build_query", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(trademod, "build_query", lambda *_args, **_kwargs: None)
 
     response = client.get("/api/plan")
 
@@ -257,7 +261,7 @@ def test_plan_without_known_stats_has_null_trade_url_and_note(client, monkeypatc
 
 def test_plan_without_trade_data_has_null_trade_url_and_note(client, monkeypatch):
     monkeypatch.setattr(
-        mainmod.advicemod,
+        advicemod,
         "purchase_plan",
         lambda *_args, **_kwargs: [
             {
@@ -323,7 +327,7 @@ def test_analyze_passes_trigger_config(client, monkeypatch):
         calls.append(cfg)
         return {"survival": [], "damage": []}
 
-    monkeypatch.setattr(mainmod.combatmod, "build_analysis", fake_analysis)
+    monkeypatch.setattr(combatmod, "build_analysis", fake_analysis)
 
     response = client.get("/api/analyze")
 
@@ -358,7 +362,7 @@ def test_moves_contract(client, monkeypatch):
         {"kind": "support", "label": "H", "dps": 5.0},
         {"kind": "gem", "label": "I", "dps": 1.0},
     ]
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: rows)
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: rows)
 
     response = client.get("/api/moves")
 
@@ -384,9 +388,9 @@ def test_moves_contract(client, monkeypatch):
 
 
 def test_moves_defense_limited_to_four_plan_items(client, monkeypatch):
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
-        mainmod.advicemod,
+        advicemod,
         "purchase_plan",
         lambda *_args, **_kwargs: [
             {
@@ -413,9 +417,9 @@ def test_moves_defense_limited_to_four_plan_items(client, monkeypatch):
 
 
 def test_moves_without_improvements_adds_note(client, monkeypatch):
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
-        mainmod.advicemod, "purchase_plan", lambda *_args, **_kwargs: []
+        advicemod, "purchase_plan", lambda *_args, **_kwargs: []
     )
 
     response = client.get("/api/moves")
@@ -432,7 +436,7 @@ def test_moves_reports_measure_failure_in_notes(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("замер упал")
 
-    monkeypatch.setattr(mainmod.devmod, "measure", boom)
+    monkeypatch.setattr(devmod, "measure", boom)
 
     response = client.get("/api/moves")
 
@@ -451,7 +455,7 @@ def test_moves_cached_per_build(client, monkeypatch):
         calls.append(1)
         return [{"kind": "mod", "label": "X", "dps": 3.0}]
 
-    monkeypatch.setattr(mainmod.devmod, "measure", fake_measure)
+    monkeypatch.setattr(devmod, "measure", fake_measure)
 
     first = client.get("/api/moves")
     second = client.get("/api/moves")

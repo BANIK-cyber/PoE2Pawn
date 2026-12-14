@@ -4,8 +4,11 @@ from dataclasses import dataclass
 from ..engine import pob as pob_engine
 from .builds import BuildsService
 from .cache import HeavyCache
+from .comparison import ComparisonService
+from .diagnostics import DiagnosticsService
 from .items import ItemsService
 from .overlay import OverlayService
+from .plans import PlanService
 from .rates import RatesService
 from .session import BuildSession
 from .settings import SettingsService
@@ -21,6 +24,9 @@ class AppContext:
     settings: SettingsService
     items: ItemsService
     overlay: OverlayService
+    diagnostics: DiagnosticsService
+    plans: PlanService
+    comparison: ComparisonService
 
 
 def create_context(*, engine=None, cache=None) -> AppContext:
@@ -30,13 +36,17 @@ def create_context(*, engine=None, cache=None) -> AppContext:
     if cache is None:
         cache = HeavyCache()
     session = BuildSession(engine=engine, cache=cache)
+    rates = RatesService()
     return AppContext(
         engine=engine,
         cache=cache,
         session=session,
         builds=BuildsService(session=session),
-        rates=RatesService(),
+        rates=rates,
         settings=SettingsService(engine=engine),
         items=ItemsService(session=session, engine=engine),
         overlay=OverlayService(),
+        diagnostics=DiagnosticsService(session=session, cache=cache, engine=engine),
+        plans=PlanService(session=session, cache=cache, rates=rates, engine=engine),
+        comparison=ComparisonService(session=session, engine=engine),
     )

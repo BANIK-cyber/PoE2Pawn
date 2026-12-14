@@ -918,7 +918,7 @@ def test_compare_errors_without_my_or_ref_xml(client, monkeypatch, build_xml):
     assert no_ref.status_code == 200
     assert no_ref.json() == {"ok": False, "error": "нужен ref_xml или ref_code"}
 
-    monkeypatch.setattr(mainmod, "_effective", lambda: (None, None, None))
+    monkeypatch.setattr(mainmod.ctx.session, "load_effective", lambda: (None, None, None))
     no_my = client.post("/api/compare", json={"ref_xml": build_xml})
     assert no_my.status_code == 200
     assert no_my.json() == {"ok": False, "error": "нет моего XML"}
@@ -962,7 +962,7 @@ def test_ref_errors_without_build_or_valid_source(client, monkeypatch, tmp_path)
     assert missing_path.status_code == 200
     assert missing_path.json() == {"ok": False, "error": "не разобрал код или путь"}
 
-    monkeypatch.setattr(mainmod, "_load_build", lambda: None)
+    monkeypatch.setattr(mainmod.ctx.session, "load_build", lambda: None)
     no_build = client.post("/api/ref", json={"path": str(tmp_path / "missing.xml")})
     assert no_build.status_code == 200
     assert no_build.json() == {"ok": False, "error": "текущий билд не загружен"}

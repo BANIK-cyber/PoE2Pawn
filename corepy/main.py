@@ -12,12 +12,10 @@ from pydantic import BaseModel
 
 from .app.context import create_context
 from .calc import advice as advicemod
-from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
-from .calc import compare as comparemod
+from .calc import baserebuild, parser
 from .calc import dev as devmod
 from .calc import doctor as doctormod
 from .calc import economy as economymod
-from .calc import whatif as whatifmod
 from .engine import pob as pobmod
 from .market import trade as trademod
 from .store import applog, paths
@@ -175,39 +173,17 @@ def get_build():
 
 @app.get("/api/advice")
 def get_advice():
-    b, _xml, _calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    a = advicemod.build_advice(b)
-    return {"ok": True, **a}
+    return ctx.diagnostics.advice()
 
 
 @app.get("/api/plan")
 def get_plan():
-    b, _xml, _calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    a = advicemod.build_advice(b)
-    plan = advicemod.purchase_plan(a, b)
-    try:
-        league = settingsmod.load().get("league") or trademod.DEFAULT_LEAGUE
-        trademod.attach_plan_links(plan, league=league)
-    except Exception as e:  # noqa: BLE001  (ссылка не должна ломать план)
-        applog.log_exc("plan/links", e)
-    return {"ok": True, "plan": plan}
+    return ctx.plans.plan()
 
 
 @app.get("/api/analyze")
 def get_analyze():
-    b, _xml, _calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    try:
-        base = _calc or pobmod.get_base(b["path"])
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"PoB: {e}"}
-    an = combatmod.build_analysis(b, base, cfg=_load_cfg())
-    return {"ok": True, **an}
+    return ctx.diagnostics.analyze()
 
 
 @app.get("/api/dev")
@@ -230,125 +206,13 @@ def get_dev():
 @app.get("/api/moves")
 def get_moves():
     """Что конкретно сделать: связка диагностики с измерениями."""
-    def compute():
-        b, xml, calc = _effective()
-        if not b:
-            return {"ok": False, "error": "билд не загружен"}
-        try:
-            base = calc or pobmod.get_base(b["path"])
-        except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"PoB: {e}"}
-
-        result = {"ok": True, "damage": [], "defense": [], "notes": []}
-        try:
-            rows = devmod.measure(b, base, b["path"], xml_text=xml,
-                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
-            damage = [r for r in rows if r["kind"] in ("support", "gem", "mod") and r["dps"] > 0.5]
-            damage.sort(key=lambda r: -r["dps"])
-            result["damage"] = [
-                {"text": _move_text(r), "dps": round(r["dps"], 1), "kind": r["kind"]}
-                for r in damage[:5]
-            ]
-        except Exception as e:  # noqa: BLE001
-            applog.log_exc("moves/dev", e)
-            result["notes"].append(f"замеры недоступны: {e}")
-
-        try:
-            a = advicemod.build_advice(b)
-            plan = advicemod.purchase_plan(a, b)
-            result["defense"] = [
-                {"text": f"{p['slot']}: {p['target']}", "effect": p["effect"], "why": p["why"]}
-                for p in plan[:4] if p.get("slot") and p.get("effect")
-            ]
-        except Exception as e:  # noqa: BLE001
-            applog.log_exc("moves/plan", e)
-
-        if not result["damage"] and not result["defense"]:
-            result["notes"].append("улучшений не нашлось — билд ровный")
-        return result
-
-    return _cached("moves", compute)
-
-
-def _move_text(row):
-    kind = row.get("kind")
-    label = row.get("label") or ""
-    if kind == "support":
-        return f"заменить поддержку: {label}"
-    if kind == "gem":
-        return "поднять уровень основного камня на +1"
-    return f"взять мод: {label}"
+    return ctx.diagnostics.moves()
 
 
 @app.get("/api/steps")
 def get_steps():
     """Пошаговый план: каждый шаг считается после применения предыдущих."""
-    def compute():
-        b, xml, calc = _effective()
-        if not b:
-            return {"ok": False, "error": "билд не загружен"}
-        try:
-            cur_calc = calc or pobmod.get_base(b["path"])
-        except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"PoB: {e}"}
-
-        base_dps = float(cur_calc.get("dps", 0)) + float(cur_calc.get("dot", 0))
-        base_ehp = float(cur_calc.get("ehp", 0))
-        cur_xml = xml
-        steps = []
-        used = set()
-
-        prev_total = 0.0
-        for n in range(1, 4):
-            try:
-                rows = devmod.measure_supports(b, cur_calc, cur_xml,
-                                               calc_many=pobmod.calc_many)
-            except Exception as e:  # noqa: BLE001
-                applog.log_exc("steps/measure", e)
-                break
-            # берём только то, что реально улучшает урон
-            best = next((r for r in rows if r["dps"] > 0.5 and (r["pos"], r["new"]) not in used), None)
-            if not best:
-                break
-            used.add((best["pos"], best["new"]))
-            info = devmod.load_gems().get(best["new"]) or {}
-            cur_xml = devmod._swap_support(cur_xml, int(b.get("mainSocketGroup") or 0),
-                                           best["pos"], best["new"], info)
-            new_calc = pobmod.calc_xml(cur_xml)
-            new_dps = float(new_calc.get("dps", 0)) + float(new_calc.get("dot", 0))
-            new_ehp = float(new_calc.get("ehp", 0))
-            total = (new_dps - base_dps) / base_dps * 100 if base_dps > 0 else 0
-            steps.append({
-                "n": n,
-                "text": f"заменить поддержку {best['old']} → {best['new']}",
-                "stepPct": total - prev_total,
-                "totalPct": total,
-                "ehpPct": (new_ehp - base_ehp) / base_ehp * 100 if base_ehp > 0 else 0,
-                "dps": new_dps,
-            })
-            prev_total = total
-            cur_calc = new_calc
-
-        # далее — то, что не меняет поддержки: гем, моды, закупки
-        extras = []
-        try:
-            rows = devmod.measure(b, cur_calc, b["path"], xml_text=cur_xml,
-                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
-            for r in rows:
-                if r["kind"] in ("gem", "mod") and r["dps"] > 0.5:
-                    extras.append({"text": _move_text(r), "dps": round(r["dps"], 1)})
-        except Exception as e:  # noqa: BLE001
-            applog.log_exc("steps/extras", e)
-        extras.sort(key=lambda r: -r["dps"])
-
-        return {
-            "ok": True,
-            "base": {"dps": round(base_dps), "ehp": round(base_ehp)},
-            "steps": steps,
-            "extras": extras[:3],
-        }
-
-    return _cached("steps", compute)
+    return ctx.plans.steps()
 
 
 @app.get("/api/tree")
@@ -379,36 +243,7 @@ def post_compare_items(req: CompareItemsRequest):
 
 @app.post("/api/ref")
 def post_ref(req: RefRequest):
-    mine = _load_build()
-    if not mine:
-        return {"ok": False, "error": "текущий билд не загружен"}
-    ref_xml = None
-    if req.path and os.path.exists(req.path):
-        with open(req.path, encoding="utf-8-sig") as f:
-            ref_xml = f.read()
-    elif req.code:
-        ref_xml = importcodes.decode_pob_code(req.code)
-    if not ref_xml:
-        return {"ok": False, "error": "не разобрал код или путь"}
-
-    import hashlib
-    import tempfile
-    digest = hashlib.sha1(ref_xml.encode("utf-8")).hexdigest()[:12]
-    ref_path = os.path.join(paths.builds_dir(), f"ref-{digest}.xml")
-    os.makedirs(os.path.dirname(ref_path), exist_ok=True)
-    with open(ref_path, "w", encoding="utf-8") as f:
-        f.write(ref_xml)
-
-    ref_build = buildmod.load_build(ref_path)
-    mine_pob = pobmod.get_base(mine["path"])
-    ref_pob = pobmod.get_base(ref_path)
-    rows = comparemod.compare_builds(mine, ref_build, mine_pob, ref_pob)
-    return {
-        "ok": True,
-        "ref": {"class": ref_build["class"], "ascendancy": ref_build["ascendancy"],
-                "level": ref_build["level"]},
-        "rows": rows,
-    }
+    return ctx.comparison.ref(path=req.path, code=req.code)
 
 
 @app.post("/api/prices")
@@ -704,50 +539,15 @@ class CompareRequest(BaseModel):
 
 @app.post("/api/compare")
 def post_compare(req: CompareRequest):
-    b, xml, calc = _effective()
-    my_xml = req.my_xml or xml
-    if not my_xml:
-        return {"ok": False, "error": "нет моего XML"}
-    ref_xml = req.ref_xml
-    if not ref_xml and req.ref_code:
-        ref_xml = importcodes.decode_pob_code(req.ref_code)
-    if not ref_xml:
-        return {"ok": False, "error": "нужен ref_xml или ref_code"}
-
-    def calc_fn(xml_text):
-        return pobmod.calc_xml(xml_text, want_groups=False)
-
-    baseline = comparemod.metrics_of(calc) if (my_xml == xml and calc) else None
-    try:
-        result = comparemod.compare_xml(my_xml, ref_xml, calc_fn=calc_fn,
-                                        equip=pobmod.equip, my_baseline=baseline)
-    except Exception as e:  # noqa: BLE001
-        applog.log_exc("compare", e)
-        return {"ok": False, "error": f"PoB: {e}"}
-    return result
+    return ctx.comparison.compare(
+        my_xml=req.my_xml, ref_xml=req.ref_xml, ref_code=req.ref_code
+    )
 
 
 @app.post("/api/whatif")
 def post_whatif(req: WhatIfRequest):
     """Примерка изменений на копии XML: было → стало."""
-    b, xml, calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    try:
-        base = calc or pobmod.get_base(b["path"])
-    except Exception as e:  # noqa: BLE001
-        applog.log_exc("whatif/base", e)
-        return {"ok": False, "error": f"PoB: {e}"}
-
-    def calc_fn(xml_text):
-        return pobmod.calc_xml(xml_text, want_groups=False)
-
-    try:
-        result = whatifmod.simulate(xml, req.changes, calc_fn=calc_fn, equip=pobmod.equip)
-    except Exception as e:  # noqa: BLE001
-        applog.log_exc("whatif", e)
-        return {"ok": False, "error": f"PoB: {e}"}
-    return {"ok": True, **result}
+    return ctx.comparison.whatif(req.changes)
 
 
 @app.post("/api/is-item")
