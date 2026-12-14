@@ -854,6 +854,36 @@ class WhatIfRequest(BaseModel):
     changes: list[dict] = []
 
 
+class CompareRequest(BaseModel):
+    my_xml: str | None = None
+    ref_xml: str | None = None
+    ref_code: str | None = None
+
+
+@app.post("/api/compare")
+def post_compare(req: CompareRequest):
+    b, xml, calc = _effective()
+    my_xml = req.my_xml or xml
+    if not my_xml:
+        return {"ok": False, "error": "нет моего XML"}
+    ref_xml = req.ref_xml
+    if not ref_xml and req.ref_code:
+        ref_xml = importcodes.decode_pob_code(req.ref_code)
+    if not ref_xml:
+        return {"ok": False, "error": "нужен ref_xml или ref_code"}
+
+    def calc_fn(xml_text):
+        return pobmod.calc_xml(xml_text, want_groups=False)
+
+    baseline = comparemod.metrics_of(calc) if (my_xml == xml and calc) else None
+    try:
+        result = comparemod.compare_xml(my_xml, ref_xml, calc=calc_fn, my_baseline=baseline)
+    except Exception as e:  # noqa: BLE001
+        applog.log_exc("compare", e)
+        return {"ok": False, "error": f"PoB: {e}"}
+    return result
+
+
 @app.post("/api/whatif")
 def post_whatif(req: WhatIfRequest):
     """Примерка изменений на копии XML: было → стало."""
