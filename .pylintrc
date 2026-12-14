@@ -1,0 +1,68 @@
+# Pylint для PoE2Pawn.
+#
+# Что оставляем включённым (частые и полезные правила):
+#   E — ошибки (неопределённые имена, неверные аргументы, обращение к несуществующим атрибутам);
+#   W0611 unused-import, W0612 unused-variable, W0613 unused-argument;
+#   W0102 dangerous-default-value, W0101 unreachable;
+#   W0707 raise-missing-from, W0401 wildcard-import, W0404 reimported;
+#   W1514 unspecified-encoding, W1510 subprocess-run-check;
+#   R1710 inconsistent-return-statements, R1705 no-else-return;
+#   R0124 comparison-with-itself, W0127 self-assigning-variable.
+#
+# Что отключено и почему (так делают в большинстве проектов):
+#   C0114/C0115/C0116 — докстринги: не требуем в каждом файле/классе/функции;
+#   C0301 — длина строки: форматируем вручную;
+#   C0209 — f-строки: есть места со старым %, не считаем это ошибкой;
+#   C0321 — несколько операторов в строке: стиль проекта (плотные таблицы-словари);
+#   C0103 — invalid-name: короткие имена a/b/x используются намеренно;
+#   C0410/C0411/C0413/C0415 — порядок и расположение импортов: ленивые импорты
+#     внутри функций нужны, чтобы не было циклов; проект не требует сортировки;
+#   E0401/E0402/E0611 — import-error/relative-beyond-top-level/no-name-in-module:
+#     ложные срабатывания при запуске из корня и в собранном exe;
+#   W0718 — broad-except: границы API и сетевых вызовов осознанно ловят Exception;
+#   W0603 global-statement и W0212 protected-access: кэш и внутренние поля;
+#   W0621 redefined-outer-name: pytest-фикстуры часто так делают;
+#   R0912/R0913/R0914/R0915/R0902/R0903/R0904/R0917/R0801/R1702/R1732/R1730/R1716 —
+#     размер функций и дублирование: в крупных функциях (advice, economy) это шум;
+#   I — информационные сообщения.
+#
+# Запуск:
+#   python -m pylint corepy tools tests
+#   python -m pylint corepy/doctor.py
+# Проверка только изменённых строк — skills/проекты/scripts/pylint_diff.py.
+
+[MAIN]
+py-version = 3.12
+ignore = tmp, dist, build, release, data, ui-web
+ignore-paths = ^(tmp|dist|build|release|data|ui-web)[/\\].*
+jobs = 0
+
+[MESSAGES CONTROL]
+disable =
+    # docstrings
+    C0114, C0115, C0116,
+    # форматирование
+    C0301, C0209, C0321, C0325,
+    # имена и импорты
+    C0103, C0410, C0411, C0413, C0415,
+    # импорт-ошибки, зависящие от способа запуска
+    E0401, E0402, E0611,
+    # исключения и глобальное состояние
+    W0718, W0603, W0212, W0621,
+    # размер функций и дублирование
+    R0912, R0913, R0914, R0915, R0917, R0801, R0902, R0903, R0904,
+    R1702, R1730, R1732, R1716,
+    # информационные
+    I,
+
+[FORMAT]
+max-line-length = 120
+
+[BASIC]
+good-names = i, j, k, x, y, b, d, f, n, p, q, r, s, t, w, a, e, ok, db, id
+
+[DESIGN]
+max-args = 10
+max-locals = 25
+max-branches = 16
+max-statements = 70

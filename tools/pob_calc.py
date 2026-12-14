@@ -421,27 +421,6 @@ def equip(xml_text, item_text, slot_name):
         raise RuntimeError(f"slot {slot_name} not found")
     return ET.tostring(root, encoding="unicode")
 
-if __name__ == "__main__":
-    import argparse
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--build", required=True)
-    ap.add_argument("--item-file", required=False)
-    ap.add_argument("--slot", action="append", default=[])
-    ap.add_argument("--json", action="store_true")
-    a = ap.parse_args()
-
-    t0 = time.time()
-    base_xml = open(a.build, encoding="utf-8-sig").read()
-    base = calc_and_capture(base_xml)
-    result = {"base": base, "new": {}}
-    if a.item_file and a.slot:
-        item_text = open(a.item_file, encoding="utf-8").read()
-        for slot in a.slot:
-            swapped = equip(base_xml, item_text, slot)
-            result["new"][slot] = calc_and_capture(swapped)
-    result["ms"] = int((time.time() - t0) * 1000)
-    print(json.dumps(result, ensure_ascii=False))
-
 
 def calc(xml_text):
     """Оставлено для совместимости: возвращает те же данные, что calc_and_capture."""
@@ -465,3 +444,25 @@ def calc_tree(xml_text, depth=2, limit=40, pairs_top=6):
     """Перебор узлов дерева — под тем же замком."""
     with _LUA_LOCK:
         return _calc_tree_unlocked(xml_text, depth=depth, limit=limit, pairs_top=pairs_top)
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--build", required=True)
+    ap.add_argument("--item-file", required=False)
+    ap.add_argument("--slot", action="append", default=[])
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args()
+
+    t0 = time.time()
+    base_xml = open(a.build, encoding="utf-8-sig").read()
+    base = calc_and_capture(base_xml)
+    result = {"base": base, "new": {}}
+    if a.item_file and a.slot:
+        item_text = open(a.item_file, encoding="utf-8").read()
+        for slot in a.slot:
+            swapped = equip(base_xml, item_text, slot)
+            result["new"][slot] = calc_and_capture(swapped)
+    result["ms"] = int((time.time() - t0) * 1000)
+    print(json.dumps(result, ensure_ascii=False))
