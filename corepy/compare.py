@@ -144,3 +144,294 @@ def compare_builds(mine, ref, mine_pob=None, ref_pob=None):
                          "часто именно тут разница в DPS"))
 
     return rows
+
+# ---------------------------------------------------------------- Compare 3.6
+# Ниже — новый слой «мой билд vs эталон» с изолированной декомпозицией.
+# Существующий compare_builds() (для /api/ref) не тронут.
+
+import copy
+import xml.etree.ElementTree as ET
+
+from . import pob as pobmod
+
+COMPARE_METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
+
+# факторы строго по ТЗ: оружие, кольца, амулет, тело, поддержки, дерево
+SLOT_FACTORS = [
+    ("weapon_1", "Weapon 1", "Weapon 1"),
+    ("weapon_2", "Weapon 2", "Weapon 2"),
+    ("ring_1", "Ring 1", "Ring 1"),
+    ("ring_2", "Ring 2", "Ring 2"),
+    ("amulet", "Amulet", "Amulet"),
+    ("body_armour", "Body Armour", "Body Armour"),
+]
+
+
+def _root(xml_text):
+    return ET.fromstring(xml_text)
+
+
+def _find_child_local(root, local):
+    for el in root.iter():
+        if el.tag.split("}")[-1] == local:
+            return el
+    return None
+
+
+def _active_itemset(items):
+    if items is None:
+        return None
+    active_id = items.get("activeItemSet")
+    sets = items.findall("ItemSet")
+    for s in sets:
+        if active_id and s.get("id") == active_id:
+            return s
+    return sets[0] if sets else None
+
+
+def slot_item_text(xml_text, slot_name):
+    """Текст предмета из слота активного набора."""
+    root = _root(xml_text)
+    items = _find_child_local(root, "Items")
+    itemset = _active_itemset(items)
+    if itemset is None:
+        return None
+    for sl in itemset.findall("Slot"):
+        if sl.get("name") == slot_name:
+            item_id = sl.get("itemId")
+            if not item_id or item_id == "0":
+                return None
+            for it in items.findall("Item"):
+                if it.get("id") == item_id:
+                    return it.text or ""
+    return None
+
+
+def _main_group(root):
+    b = _find_child_local(root, "Build")
+    try:
+        return int((b.get("mainSocketGroup") if b is not None else 0) or 1)
+    except (TypeError, ValueError):
+        return 1
+
+
+def _skill_nodes(root):
+    return [el for el in root.iter() if el.tag.split("}")[-1] == "Skill"]
+
+
+def group_gems(xml_text, group=None):
+    """Список Gem-элементов группы (deepcopy), либо пустой список."""
+    root = _root(xml_text)
+    nodes = _skill_nodes(root)
+    if group is None:
+        group = _main_group(root)
+    if not (1 <= group <= len(nodes)):
+        return []
+    return [copy.deepcopy(g) for g in nodes[group - 1]
+            if g.tag.split("}")[-1] == "Gem"]
+
+
+def apply_slot(my_xml, slot_name, item_text):
+    """Подставляет предмет в слот копии XML (через готовый equip)."""
+    return pobmod.pob_calc.equip(my_xml, item_text, slot_name)
+
+
+def apply_supports(my_xml, ref_xml, group=None):
+    """Копирует камни группы из эталона в копию моего XML."""
+    ref_root = _root(ref_xml)
+    ref_nodes = _skill_nodes(ref_root)
+    ref_group = group if group is not None else _main_group(ref_root)
+    if not (1 <= ref_group <= len(ref_nodes)):
+        return None, "в эталоне не найдена группа скиллов"
+    ref_gems = [g for g in ref_nodes[ref_group - 1]
+                if g.tag.split("}")[-1] == "Gem"]
+    if not ref_gems:
+        return None, "в эталонной группе нет камней"
+
+    my_root = _root(my_xml)
+    my_nodes = _skill_nodes(my_root)
+    my_group = _main_group(my_root) if group is None else group
+    if not (1 <= my_group <= len(my_nodes)):
+        return None, "в моём билде не найдена группа скиллов"
+    target = my_nodes[my_group - 1]
+    for g in list(target):
+        if g.tag.split("}")[-1] == "Gem":
+            target.remove(g)
+    for g in ref_gems:
+        target.append(copy.deepcopy(g))
+    return ET.tostring(my_root, encoding="unicode"), None
+
+
+def has_tree(xml_text):
+    return _find_child_local(_root(xml_text), "Tree") is not None
+
+
+def apply_tree(my_xml, ref_xml):
+    """Подменяет <Tree> целиком (ноды, ascendancy, spec) на эталонный."""
+    ref_root = _root(ref_xml)
+    ref_tree = None
+    for el in ref_root.iter():
+        if el.tag.split("}")[-1] == "Tree":
+            ref_tree = el
+            break
+    if ref_tree is None:
+        return None, "в эталонном билде нет дерева пассивок"
+    my_root = _root(my_xml)
+    parent = None
+    for p in my_root.iter():
+        for ch in list(p):
+            if ch.tag.split("}")[-1] == "Tree":
+                parent = p
+                old = ch
+                break
+        if parent is not None:
+            break
+    if parent is None:
+        return None, "в моём билде нет дерева пассивок"
+    idx = list(parent).index(old)
+    parent.remove(old)
+    parent.insert(idx, copy.deepcopy(ref_tree))
+    return ET.tostring(my_root, encoding="unicode"), None
+
+
+def metrics_of(calc):
+    calc = calc or {}
+    out = {}
+    try:
+        out["dps"] = round(float(calc.get("dps", 0)) + float(calc.get("dot", 0)), 2)
+    except (TypeError, ValueError):
+        out["dps"] = 0.0
+    for key in ("ehp", "life", "es", "fire", "cold", "light", "chaos"):
+        try:
+            out[key] = round(float(calc.get(key, 0) or 0), 2)
+        except (TypeError, ValueError):
+            out[key] = 0.0
+    return out
+
+
+def diff_of(my, ref):
+    delta, delta_pct = {}, {}
+    for key in COMPARE_METRICS:
+        a = my.get(key) or 0.0
+        b = ref.get(key) or 0.0
+        delta[key] = round(b - a, 2)
+        if a == 0:
+            delta_pct[key] = None
+        else:
+            delta_pct[key] = round((b - a) / abs(a) * 100.0, 2)
+    return delta, delta_pct
+
+
+def _factor(key, label, available, reason="", calc=None):
+    return {"key": key, "label": label, "available": available,
+            "reason": reason, "calc": calc}
+
+
+def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn):
+    """Каждый фактор — от ИСХОДНОГО my_xml, не от предыдущего результата."""
+    factors = []
+
+    for key, label, slot in SLOT_FACTORS:
+        ref_item = slot_item_text(ref_xml, slot)
+        if not ref_item:
+            factors.append(_factor(key, label, False,
+                                   "В эталонном билде слот отсутствует"))
+            continue
+        try:
+            candidate = apply_slot(my_xml, slot, ref_item)
+        except Exception as e:  # noqa: BLE001
+            factors.append(_factor(key, label, False, f"Не удалось подставить: {e}"))
+            continue
+        factors.append(_factor(key, label, True, "", (candidate, slot)))
+
+    # Support Gems
+    ref_gems = group_gems(ref_xml)
+    if not ref_gems:
+        factors.append(_factor("supports", "Support Gems", False,
+                               "в эталоне нет камней поддержки"))
+    else:
+        try:
+            candidate, err = apply_supports(my_xml, ref_xml)
+        except Exception as e:  # noqa: BLE001
+            candidate, err = None, str(e)
+        if candidate:
+            factors.append(_factor("supports", "Support Gems", True, "", candidate))
+        else:
+            factors.append(_factor("supports", "Support Gems", False, err or "Не удалось подставить"))
+
+    # Passive Tree
+    if not has_tree(ref_xml):
+        factors.append(_factor("tree", "Passive Tree", False, "в эталоне нет дерева"))
+    else:
+        try:
+            candidate, err = apply_tree(my_xml, ref_xml)
+        except Exception as e:  # noqa: BLE001
+            candidate, err = None, str(e)
+        if candidate:
+            factors.append(_factor("tree", "Passive Tree", True, "", candidate))
+        else:
+            factors.append(_factor("tree", "Passive Tree", False, err or "Не удалось подставить"))
+
+    result = []
+    for f in factors:
+        if not f["available"] or f.get("calc") is None:
+            result.append({
+                "key": f["key"], "label": f["label"],
+                "available": False, "reason": f["reason"],
+            })
+            continue
+        candidate = f["calc"]
+        if isinstance(candidate, tuple):
+            candidate = candidate[0]
+        after_calc = calc_fn(candidate)
+        after = metrics_of(after_calc)
+        delta, delta_pct = diff_of(my_baseline, after)
+        result.append({
+            "key": f["key"], "label": f["label"], "available": True,
+            "dps": {"before": my_baseline["dps"], "after": after["dps"],
+                    "delta": delta["dps"], "delta_pct": delta_pct["dps"]},
+            "ehp": {"before": my_baseline["ehp"], "after": after["ehp"],
+                    "delta": delta["ehp"], "delta_pct": delta_pct["ehp"]},
+        })
+    return result
+
+
+def compare_xml(my_xml, ref_xml, calc=None, my_baseline=None):
+    """Сравнение билдов с изолированной декомпозицией факторов."""
+    calc_fn = calc or (lambda x: pobmod.calc_xml(x, want_groups=False))
+
+    if my_baseline is None:
+        my_baseline = metrics_of(calc_fn(my_xml))
+    ref_metrics = metrics_of(calc_fn(ref_xml))
+    delta, delta_pct = diff_of(my_baseline, ref_metrics)
+
+    breakdown = isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn)
+
+    available = [b for b in breakdown if b.get("available")]
+    available.sort(
+        key=lambda b: (b.get("dps") or {}).get("delta_pct") if (b.get("dps") or {}).get("delta_pct") is not None else -1e9,
+        reverse=True)
+
+    top = None
+    for b in available:
+        pct = (b.get("dps") or {}).get("delta_pct")
+        if pct is not None and pct > 0:
+            top = {
+                "key": b["key"], "label": b["label"],
+                "reason": "наибольший маржинальный прирост DPS при подстановке блока эталона",
+                "dps_delta_pct": pct,
+            }
+            break
+
+    return {
+        "ok": True,
+        "my": my_baseline,
+        "reference": ref_metrics,
+        "delta": delta,
+        "delta_pct": delta_pct,
+        "isolated_breakdown": available,
+        "skipped": [b for b in breakdown if not b.get("available")],
+        "top_priority": top,
+        "method": "isolated",
+        "note": "каждый фактор считается от исходного моего XML; проценты не складываются в 100%",
+    }

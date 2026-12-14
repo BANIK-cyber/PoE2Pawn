@@ -400,3 +400,13 @@ footer#statusbar {
 .wi-badge.neutral { background: rgba(255,255,255,.03); color: var(--muted); border: 1px solid var(--line); }
 .adv-actions a { color: var(--gold); text-decoration: none; border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; font-size: 12px; background: linear-gradient(180deg, #221e14, #191609); }
 .adv-actions a:hover { border-color: var(--gold-dim); }
+
+.cmp-headline { font-family: Georgia, serif; font-size: 22px; color: var(--gold); margin: 8px 0 10px; }
+.cmp-top { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line); border-radius: 9px; padding: 10px 13px; margin-bottom: 10px; }
+.cmp-row { display: grid; grid-template-columns: 150px 1fr 110px 100px; gap: 10px; align-items: center; margin-bottom: 6px; }
+.cmp-name { font-size: 13px; }
+.cmp-bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.05); overflow: hidden; }
+.cmp-fill { height: 100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); border-radius: 5px; }
+.cmp-val { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.cmp-ehp { font-size: 12px; color: var(--muted); text-align: right; }
+.cmp-skip { font-size: 12.5px; color: var(--muted); padding: 3px 0; }
