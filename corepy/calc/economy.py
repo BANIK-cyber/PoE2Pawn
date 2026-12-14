@@ -5,11 +5,6 @@
 """
 import time
 
-from .calc import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
-from .market import rates
-from .market import trade as trademod
-from .store import config
-
 SLOT_CATEGORY = {
     "Ring 1": "accessory.ring",
     "Ring 2": "accessory.ring",
@@ -27,9 +22,6 @@ SLOT_RU = {
     "Amulet": "амулет",
 }
 
-# курс задаётся в настройках; в коде никакого «примерного» курса нет
-DEFAULT_DIVINE_RATE = 0.0
-
 # валюты, которые умеем переводить в Divine при известном курсе хаоса
 DIVINE_ALIASES = {"divine", "divines"}
 CHAOS_ALIASES = {"chaos", "chaoses"}
@@ -40,27 +32,6 @@ def _category(slot_ru):
         if ru == slot_ru:
             return SLOT_CATEGORY.get(slot)
     return None
-
-
-def divine_rate():
-    """Сколько хаоса в одном Divine.
-
-    Ручной divineRate из настроек важнее; если его нет — берём авто-курс
-    (кэш 2 часа, при ошибке сети 0).
-    """
-    cfg = config.load()
-    try:
-        value = float(cfg.get("divineRate") or 0)
-    except (TypeError, ValueError):
-        value = 0
-    manual = value if value > 0 else None
-    if manual is not None:
-        return manual
-    try:
-        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
-        return rates.get_rate(manual_rate=manual, league=league)
-    except Exception:  # noqa: BLE001
-        return DEFAULT_DIVINE_RATE
 
 
 def strip_slot(label, slot):
@@ -118,7 +89,7 @@ def resistance_filter(res_sum, keep_ratio=0.75, threshold=30.0):
     """
     if res_sum is None or res_sum < threshold:
         return None
-    need = int(round(res_sum * keep_ratio))
+    need = round(res_sum * keep_ratio)
     if need <= 0:
         return None
     return {"text": "#% total Elemental Resistance", "min": need}
@@ -194,12 +165,14 @@ def apply_metrics(cand, rate):
     return cand
 
 
-def price_candidates(candidates, time_budget=25.0, use_cache=True):
-    """Добавляет цену (медиана) и экономические метрики."""
-    cache = trademod.load_prices() if use_cache else {}
+def price_candidates(candidates, time_budget=25.0, use_cache=True, *, trade, rate, league):
+    """Добавляет цену (медиана) и экономические метрики.
+
+    `trade` — источник цен с load_prices/save_prices/build_query/price_for_query,
+    `rate` — сколько хаоса в одном Divine, `league` — лига для запроса цены.
+    """
+    cache = trade.load_prices() if use_cache else {}
     fetched = False
-    rate = divine_rate()
-    league = config.load().get("league") or trademod.DEFAULT_LEAGUE
     started = time.time()
 
     for cand in candidates:
@@ -214,7 +187,7 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
         price = cache.get(key) if use_cache else None
         from_cache = price is not None
         if price is None:
-            query = trademod.build_query({
+            query = trade.build_query({
                 "cat": cand["cat"],
                 "stats": ([{"text": cand["stat"], "min": cand["min"]}]
                           + ([cand["extra"]] if cand.get("extra") else [])
@@ -226,7 +199,7 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
                 apply_metrics(cand, rate)
                 continue
             try:
-                price = trademod.price_for_query(query, league=league)
+                price = trade.price_for_query(query, league=league)
                 cache[key] = price
                 fetched = True
             except Exception as e:  # noqa: BLE001
@@ -239,7 +212,7 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
         apply_metrics(cand, rate)
 
     if fetched and use_cache:
-        trademod.save_prices()
+        trade.save_prices()
 
     priced = [c for c in candidates if c.get("dps_per_divine")]
     priced.sort(key=lambda c: -c["dps_per_divine"])
@@ -292,9 +265,8 @@ def summary(candidates):
     }
 
 
-def advisor(candidates, budget=None, currency="divine", mode="value"):
+def advisor(candidates, budget=None, currency="divine", mode="value", *, rate):  # noqa: ARG001  (сигнатура прежняя)
     """Тройка лучших апгрейдов. В value-режиме — по dps_per_divine."""
-    rate = divine_rate()
     ranked = rank(candidates, mode)
     no_price = [c for c in candidates if not c.get("dps_per_divine")]
 

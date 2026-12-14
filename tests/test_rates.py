@@ -7,7 +7,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from corepy import economy  # noqa: E402
+from corepy.calc import economy  # noqa: E402
 
 
 class _Resp:
@@ -25,7 +25,7 @@ class _Resp:
         return self._payload
 
 
-from corepy.market import rates  # noqa: E402
+from corepy.market import rates, trade  # noqa: E402
 
 # ---------- курс Divine ----------
 
@@ -270,7 +270,7 @@ def test_trade_query_contains_pseudo_resistance():
     """Фильтр резистов реально попадает в запрос трейда."""
     import json
 
-    query = json.loads(economy.trademod.build_query({
+    query = json.loads(trade.build_query({
         "cat": "accessory.ring",
         "stats": [
             {"text": "#% increased Cast Speed", "min": 15},
@@ -284,7 +284,7 @@ def test_trade_query_contains_pseudo_resistance():
 def test_trade_query_without_resistance_filter():
     import json
 
-    query = json.loads(economy.trademod.build_query({
+    query = json.loads(trade.build_query({
         "cat": "accessory.ring",
         "stats": [{"text": "#% increased Cast Speed", "min": 15}],
     }))

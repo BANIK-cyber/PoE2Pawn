@@ -3,7 +3,6 @@
 Не пересчитывает математику: собирает уже готовые результаты advice.py,
 dev.py, calc_tree() и советника по ценам в один компактный отчёт.
 """
-from . import economy as economymod
 
 # --- формула оценки ---------------------------------------------------------
 # Старт 100 и прозрачные штрафы. Никаких скрытых коэффициентов.
@@ -177,7 +176,7 @@ def _action_dps(action):
     return 0.0
 
 
-def summarize(score_info, actions, problems):
+def summarize(score_info, actions, problems):  # noqa: ARG001  (сигнатура прежняя)
     """Короткий вердикт: с чего начать и почему."""
     lines = []
     if problems:

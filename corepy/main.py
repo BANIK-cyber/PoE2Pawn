@@ -11,17 +11,18 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import doctor as doctormod
-from . import economy as economymod
 from . import overlay as overlaymod
 from .calc import advice as advicemod
 from .calc import applied as calc_applied
 from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
 from .calc import compare as comparemod
 from .calc import dev as devmod
+from .calc import doctor as doctormod
+from .calc import economy as economymod
 from .calc import itemcompare
 from .calc import whatif as whatifmod
 from .engine import pob as pobmod
+from .market import rates as ratesmod
 from .market import trade as trademod
 from .store import applied as appliedmod
 from .store import applog, paths
@@ -59,6 +60,28 @@ def _load_build():
 
 def _load_cfg():
     return settingsmod.load()
+
+
+def _divine_rate(cfg=None):
+    """Сколько хаоса в одном Divine.
+
+    Ручной divineRate из настроек важнее; если его нет — берём авто-курс
+    (кэш 2 часа, при ошибке сети 0).
+    """
+    if cfg is None:
+        cfg = _load_cfg()
+    try:
+        value = float(cfg.get("divineRate") or 0)
+    except (TypeError, ValueError):
+        value = 0
+    manual = value if value > 0 else None
+    if manual is not None:
+        return manual
+    try:
+        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
+        return ratesmod.get_rate(manual_rate=manual, league=league)
+    except Exception:  # noqa: BLE001
+        return 0.0
 
 
 def _effective():
@@ -755,7 +778,10 @@ def get_economy():
         candidates = economymod.build_candidates(rows, slots=b.get("slots"))
         if not candidates:
             return {"ok": True, "items": [], "note": "нет модов на шмот для оценки"}
-        economymod.price_candidates(candidates)
+        cfg = _load_cfg()
+        rate = _divine_rate(cfg)
+        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
+        economymod.price_candidates(candidates, trade=trademod, rate=rate, league=league)
 
         items = []
         for c in candidates:
@@ -785,7 +811,7 @@ def get_economy():
                 "trade_url": c.get("trade_url"),
             })
         items.sort(key=lambda x: (-(x["dps_per_divine"] or 0), -x["dps"]))
-        return {"ok": True, "items": items, "divineRate": economymod.divine_rate()}
+        return {"ok": True, "items": items, "divineRate": rate}
 
     return _cached("economy", compute)
 
@@ -808,8 +834,12 @@ def get_advisor(budget: float | None = None, currency: str = "divine", mode: str
         candidates = economymod.build_candidates(rows, slots=b.get("slots"))
         if not candidates:
             return {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
-        economymod.price_candidates(candidates)
-        result = economymod.advisor(candidates, budget=budget, currency=currency, mode=mode)
+        cfg = _load_cfg()
+        rate = _divine_rate(cfg)
+        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
+        economymod.price_candidates(candidates, trade=trademod, rate=rate, league=league)
+        result = economymod.advisor(candidates, budget=budget, currency=currency, mode=mode,
+                                    rate=rate)
         return {"ok": True, **result, "budget": budget, "currency": currency, "mode": mode}
 
     return _cached(f"advisor|{budget}|{currency}|{mode}", compute)

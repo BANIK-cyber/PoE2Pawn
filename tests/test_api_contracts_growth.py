@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from corepy import economy as economymod
 from corepy import main as mainmod
+from corepy.calc import economy as economymod
 from corepy.calc import dev as devmod
 from corepy.engine import pob as pobmod
 from corepy.main import app
@@ -75,7 +75,7 @@ def _patch_measured_mods(monkeypatch, rows, prices, rate=100.0):
         return rows
 
     monkeypatch.setattr(devmod, "measure", fake_measure)
-    monkeypatch.setattr(economymod, "divine_rate", lambda: rate)
+    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: rate)
 
     def fake_price_candidates(candidates, *_args, **_kwargs):
         for cand in candidates:
@@ -93,6 +93,26 @@ def _patch_measured_mods(monkeypatch, rows, prices, rate=100.0):
 
     monkeypatch.setattr(economymod, "price_candidates", fake_price_candidates)
     return measure_calls
+
+
+def _patch_real_prices(monkeypatch, rows, price, rate=100.0):
+    """Подменяет замеры, курс и Trade, оставляя настоящий price_candidates."""
+    calls = []
+
+    def fake_measure(*_args, **_kwargs):
+        return rows
+
+    def fake_price(query, league=None):
+        calls.append((query, league))
+        return dict(price)
+
+    monkeypatch.setattr(devmod, "measure", fake_measure)
+    monkeypatch.setattr(trademod, "load_prices", dict)
+    monkeypatch.setattr(trademod, "save_prices", lambda: None)
+    monkeypatch.setattr(trademod, "build_query", lambda _row: '{"q":1}')
+    monkeypatch.setattr(trademod, "price_for_query", fake_price)
+    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: rate)
+    return calls
 
 
 def _price(text, median, currency="divine", url="https://example/price"):
@@ -270,7 +290,36 @@ def test_economy_without_mods_returns_empty_items_and_note(client, monkeypatch):
     assert r.json() == {"ok": True, "items": [], "note": "нет модов на шмот для оценки"}
 
 
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+def test_economy_endpoints_without_build_return_error(client, monkeypatch, endpoint):
+    monkeypatch.setattr(mainmod, "_effective", lambda: (None, None, None))
+    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: 0.0)
+    r = client.get(endpoint)
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "билд не загружен"}
+
+
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+def test_economy_endpoints_report_measure_error(client, monkeypatch, endpoint):
+    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: 0.0)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("pob упал")
+
+    monkeypatch.setattr(devmod, "measure", boom)
+    r = client.get(endpoint)
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "PoB: pob упал"}
+
+
 # ---------- /api/advisor ----------
+
+def test_advisor_without_mods_returns_empty_advice_and_note(client, monkeypatch):
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
+    r = client.get("/api/advisor")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
+
 
 @pytest.mark.parametrize(("mode", "expected_mode"), [
     (None, "value"),
@@ -346,6 +395,38 @@ def test_advisor_cached_by_parameters(client, monkeypatch):
     assert len(measure_calls) == 1
     client.get("/api/advisor", params={"mode": "defense"}).json()
     assert len(measure_calls) == 2, "другой режим — другой ключ кэша"
+
+
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+@pytest.mark.parametrize(("league", "expected_league"), [
+    ("Test League", "Test League"),
+    (None, None),
+], ids=["configured-league", "default-league"])
+def test_real_price_candidates_receives_league_and_rate(
+    client, monkeypatch, tmp_path, endpoint, league, expected_league
+):
+    """Лига из config.json и курс доходят до Trade при настоящем price_candidates."""
+    rows = [_mod_row("A", 10.0)]
+    price = _price("400 chaos", 400.0, currency="chaos", url="https://example/a")
+    calls = _patch_real_prices(monkeypatch, rows, price, rate=100.0)
+    (tmp_path / "config.json").write_text(json.dumps({"league": league}), encoding="utf-8")
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+
+    response = client.get(endpoint)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert len(calls) == 1
+    if expected_league is None:
+        expected_league = trademod.DEFAULT_LEAGUE
+    assert calls[0][1] == expected_league
+    rate_key = "divineRate" if endpoint == "/api/economy" else "rate"
+    assert body[rate_key] == 100.0
+    items = body["items"] if endpoint == "/api/economy" else body["advice"]
+    assert len(items) == 1
+    assert items[0]["price_divine"] == 4.0
+    assert items[0]["dps_per_divine"] == 2.5
 
 
 # ---------- /api/steps ----------

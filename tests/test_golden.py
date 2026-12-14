@@ -10,8 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from corepy import doctor, economy
-from corepy.calc import advice, combat, compare, parser, psfmt, whatif
+from corepy.calc import advice, combat, compare, doctor, economy, parser, psfmt, whatif
 from corepy.calc import build as buildmod
 from corepy.engine import pob as pobmod
 
@@ -328,13 +327,14 @@ ADVISOR_SOURCES = {
 
 
 @pytest.mark.parametrize("case", sorted(ECONOMY_INPUTS["advisor_cases"]))
-def test_advisor(case, monkeypatch):
+def test_advisor(case):
     data = ECONOMY_INPUTS["advisor_cases"][case]
     key = ADVISOR_SOURCES.get(data["source"])
     candidates = copy.deepcopy(ECONOMY_INPUTS[key]) if key else []
-    monkeypatch.setattr(economy, "divine_rate", lambda: data["rate"])
     # when
-    actual = economy.advisor(candidates, budget=data["budget"], currency="divine", mode=data["mode"])
+    actual = economy.advisor(
+        candidates, budget=data["budget"], currency="divine", mode=data["mode"], rate=data["rate"]
+    )
     # then
     check_snapshot(actual, "economy.json", f"advisor.{case}")
 
