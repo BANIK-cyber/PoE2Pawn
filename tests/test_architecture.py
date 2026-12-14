@@ -1,0 +1,343 @@
+"""Архитектурные границы этапа 2.1: store/engine/market и пересборка баз.
+
+Исходники читаются через AST и ``inspect``, поэтому проверки не зависят от имён
+приватных функций, не запускают Lua, сеть и не читают данные оператора.
+"""
+import ast
+import inspect
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+CORE = ROOT / "corepy"
+TOOLS = ROOT / "tools"
+TESTS = ROOT / "tests"
+
+BRIDGE = "pob" + "_calc"
+LEGACY_FILE_NAMES = (
+    "paths",
+    "settings",
+    "applog",
+    "history",
+    "applied",
+    "pob",
+    "trade",
+    "rates",
+)
+LEGACY_MODULES = tuple(f"corepy.{name}" for name in LEGACY_FILE_NAMES)
+DATA_FILES = ("bases.json", "gems.json")
+
+
+def _py_files(*roots):
+    files = set()
+    for root in roots:
+        files.update(root.rglob("*.py"))
+    return sorted(files)
+
+
+def _tree(path):
+    return ast.parse(path.read_text(encoding="utf-8"))
+
+
+def _relative(path):
+    return path.relative_to(ROOT).as_posix()
+
+
+def _imported_names(path):
+    """Возвращает абсолютные имена модулей и импортированных из них имён."""
+    package = list(path.relative_to(ROOT).with_suffix("").parts[:-1])
+    names = []
+    for node in ast.walk(_tree(path)):
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                up = node.level - 1
+                base_parts = package[:-up] if up else package
+                base_parts = list(base_parts)
+                if node.module:
+                    base_parts.extend(node.module.split("."))
+                base = ".".join(base_parts)
+            else:
+                base = node.module or ""
+            if base:
+                names.append(base)
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                names.append(f"{base}.{alias.name}" if base else alias.name)
+    return names
+
+
+def _dotted(node):
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return ""
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _call_name(node):
+    if isinstance(node.func, ast.Name):
+        return node.func.id
+    if isinstance(node.func, ast.Attribute):
+        return node.func.attr
+    return None
+
+
+def _literal_strings(node):
+    return [
+        child.value
+        for child in ast.walk(node)
+        if isinstance(child, ast.Constant) and isinstance(child.value, str)
+    ]
+
+
+def _write_mode(call):
+    modes = []
+    if len(call.args) >= 2:
+        modes.extend(_literal_strings(call.args[1]))
+    for keyword in call.keywords:
+        if keyword.arg == "mode":
+            modes.extend(_literal_strings(keyword.value))
+    return any(set(mode) & set("wax+") for mode in modes)
+
+
+def test_lua_bridge_file_exists():
+    assert (TOOLS / f"{BRIDGE}.py").is_file()
+
+
+def test_lua_bridge_imported_only_by_engine():
+    importers = []
+    for path in _py_files(CORE, TOOLS, TESTS):
+        if path == TOOLS / f"{BRIDGE}.py":
+            continue
+        for name in _imported_names(path):
+            if name == BRIDGE or name.startswith(f"{BRIDGE}.") or name.endswith(f".{BRIDGE}"):
+                importers.append(_relative(path))
+                break
+    assert importers == ["corepy/engine/pob.py"]
+
+
+@pytest.mark.parametrize("name", LEGACY_FILE_NAMES)
+def test_legacy_modules_are_removed(name):
+    assert not (CORE / f"{name}.py").exists()
+
+
+def test_no_legacy_module_imports():
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE, TOOLS, TESTS)
+        for name in _imported_names(path)
+        if any(name == old or name.startswith(f"{old}.") for old in LEGACY_MODULES)
+    ]
+    assert offenders == []
+
+
+def test_no_legacy_corepy_attribute_references():
+    offenders = []
+    for path in _py_files(CORE, TOOLS, TESTS):
+        for node in ast.walk(_tree(path)):
+            if not isinstance(node, ast.Attribute):
+                continue
+            chain = _dotted(node).split(".")
+            if len(chain) >= 2 and chain[0] == "corepy" and chain[1] in LEGACY_FILE_NAMES:
+                offenders.append((_relative(path), ".".join(chain)))
+    assert offenders == []
+
+
+def test_tools_gen_gems_removed():
+    assert not (TOOLS / "gen-gems.py").exists()
+
+
+def test_rebuild_sources_have_no_subprocess_or_hardcoded_pob():
+    import corepy.main as mainmod
+
+    sources = {
+        "corepy/baserebuild.py": (CORE / "baserebuild.py").read_text(encoding="utf-8"),
+        "corepy/main.py:post_rebuild": inspect.getsource(mainmod.post_rebuild),
+    }
+    tokens = ("subprocess", "gen-gems", "POB_DIR", "PathOfBuilding", "rebuild_all")
+    for where, source in sources.items():
+        for token in tokens:
+            assert token not in source, f"{token} найден в {where}"
+
+
+def test_baserebuild_imports_only_stdlib_without_subprocess():
+    names = _imported_names(CORE / "baserebuild.py")
+    roots = {name.split(".")[0] for name in names}
+    assert roots <= set(sys.stdlib_module_names)
+    assert "subprocess" not in roots
+    assert not any(name == BRIDGE or name.startswith("corepy") for name in names)
+
+
+def test_bases_and_gems_data_write_only_in_datasets():
+    callers = set()
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            if not isinstance(node, ast.Call) or _call_name(node) != "data_write" or not node.args:
+                continue
+            if set(_literal_strings(node.args[0])) & set(DATA_FILES):
+                callers.add(_relative(path))
+    assert callers == {"corepy/store/datasets.py"}
+
+
+def test_bases_and_gems_not_written_elsewhere():
+    offenders = []
+    for path in _py_files(CORE):
+        relative = _relative(path)
+        if relative == "corepy/store/datasets.py":
+            continue
+        for node in ast.walk(_tree(path)):
+            if not isinstance(node, ast.Call):
+                continue
+            name = _call_name(node)
+            if (
+                name == "open"
+                and node.args
+                and _write_mode(node)
+                and any(
+                    data_file in value
+                    for value in _literal_strings(node.args[0])
+                    for data_file in DATA_FILES
+                )
+            ):
+                offenders.append(relative)
+            if (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"write_text", "write_bytes"}
+                and any(
+                    data_file in value
+                    for value in _literal_strings(node.func.value)
+                    for data_file in DATA_FILES
+                )
+            ):
+                offenders.append(relative)
+    assert offenders == []
+
+
+def test_dataset_writers_defined_only_in_datasets():
+    definitions = set()
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {"write_bases", "write_gems"}:
+                definitions.add(_relative(path))
+    assert definitions == {"corepy/store/datasets.py"}
+
+
+def test_config_json_has_single_owner():
+    config_path_attributes = []
+    direct_opens = []
+    for path in _py_files(CORE):
+        relative = _relative(path)
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Attribute) and node.attr == "config_path":
+                config_path_attributes.append(relative)
+            if not isinstance(node, ast.Call):
+                continue
+            name = _call_name(node)
+            if (
+                name == "open"
+                and node.args
+                and relative != "corepy/store/config.py"
+                and any("config.json" in value for value in _literal_strings(node.args[0]))
+            ):
+                direct_opens.append(relative)
+            if (
+                isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"read_text", "write_text", "read_bytes", "write_bytes"}
+                and relative != "corepy/store/config.py"
+                and any("config.json" in value for value in _literal_strings(node.func.value))
+            ):
+                direct_opens.append(relative)
+    assert config_path_attributes == []
+    assert direct_opens == []
+
+
+def test_market_does_not_import_config():
+    importers = [
+        _relative(path)
+        for path in _py_files(CORE / "market")
+        for name in _imported_names(path)
+        if name.startswith(("corepy.store.config", "corepy.settings"))
+    ]
+    assert importers == []
+
+
+def test_market_has_no_removed_league_or_rate_functions():
+    functions = set()
+    for path in _py_files(CORE / "market"):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                functions.add(node.name)
+    assert functions.isdisjoint({"current_league", "manual_rate"})
+
+
+def test_trade_link_functions_require_league():
+    from corepy.market import trade
+
+    for name in ("search_url", "url_for_query", "price_for_query", "attach_plan_links"):
+        parameters = inspect.signature(getattr(trade, name)).parameters
+        assert "league" in parameters, f"{name} должен принимать лигу"
+        assert parameters["league"].default is inspect.Parameter.empty, f"{name}: лига обязательна"
+
+
+def test_trade_url_template_only_in_market_trade():
+    users = {
+        _relative(path)
+        for path in _py_files(CORE)
+        if "trade2/search" in path.read_text(encoding="utf-8")
+    }
+    assert users == {"corepy/market/trade.py"}
+
+
+def test_trade_url_generators_defined_only_in_market_trade():
+    definitions = set()
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in {
+                "encode_query",
+                "url_for_query",
+            }:
+                definitions.add(_relative(path))
+    assert definitions == {"corepy/market/trade.py"}
+
+
+def test_trade_query_encoding_only_in_market_trade():
+    encoding_calls = {"zlib.compressobj", "base64.urlsafe_b64encode"}
+    users = set()
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Call) and _dotted(node.func) in encoding_calls:
+                users.add(_relative(path))
+    assert users == {"corepy/market/trade.py"}
+
+
+def test_rates_status_does_not_call_network(monkeypatch):
+    from corepy.market import rates
+
+    def fail(*_args, **_kwargs):
+        raise AssertionError("status не должен запрашивать курс из сети")
+
+    monkeypatch.setattr(rates, "fetch_rate", fail)
+    cached = rates.status()
+    assert set(cached) == {"rate", "source"}
+    assert cached["rate"] >= 0
+    assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual"}
+
+
+def test_ui_web_has_no_es_modules():
+    ui = ROOT / "ui-web"
+    index = (ui / "index.html").read_text(encoding="utf-8")
+    assert 'type="module"' not in index
+    assert re.findall(r'<script[^>]*src="([^"]+)"', index) == ["/app.js"]
+    assert sorted(path.name for path in ui.rglob("*.js")) == ["app.js"]
+    assert list(ui.rglob("*.mjs")) == []
+    app_js = (ui / "app.js").read_text(encoding="utf-8")
+    assert not re.search(r"^\s*(import|export)\s", app_js, re.MULTILINE)

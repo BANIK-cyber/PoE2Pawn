@@ -75,14 +75,23 @@ corepy/          Python-ядро (FastAPI + логика)
   combat.py      разбор урона и живучести
   dev.py         измерение модов, гемов, поддержек
   compare.py     сравнение с эталоном
-  trade.py       трейд и цены
-  history.py     импорт и история билдов
   baserebuild.py пересборка data/bases.json и gems.json
-  pob.py         мост к PoB (через tools/pob_calc.py)
   overlay_app.py окно-оверлей
   psfmt.py       форматирование чисел (NBSP, запятая, banker's rounding)
+  store/         слой хранения
+    paths.py     пути к данным (билды, кэши, логи)
+    config.py    чтение и запись config.json
+    applog.py    журнал приложения
+    history.py   импорт и история билдов
+    applied.py   виртуально надетые предметы
+    datasets.py  запись data/bases.json и gems.json
+  engine/
+    pob.py       мост к PoB (через tools/pob_calc.py)
+  market/
+    trade.py     трейд и цены
+    rates.py     курс Divine
 ui-web/          интерфейс: index.html, app.js, styles.css
-tools/           pob_calc.py (Lua-мост), gen-gems.py, fetch_currency.py
+tools/           pob_calc.py (Lua-мост), fetch_currency.py
 tests/           pytest для ядра
 assets/currency/ официальные иконки валют из CDN PoE
 data/            базы предметов, камни, id статов трейда
