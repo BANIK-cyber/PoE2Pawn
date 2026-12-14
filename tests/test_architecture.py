@@ -122,6 +122,16 @@ WEB_ALLOWED_IMPORTS = (
     "corepy.app",
 )
 WEB_STATIC_STORE_IMPORT = "corepy.store.paths"
+WEB_FORBIDDEN_IMPORTS = (
+    "corepy.calc",
+    "corepy.engine",
+    "corepy.market",
+    "corepy.main",
+    "corepy.desktop",
+    BRIDGE,
+    "subprocess",
+    "requests",
+)
 EXPECTED_REQUEST_MODELS = frozenset({
     "ItemRequest",
     "RefRequest",
@@ -271,6 +281,13 @@ def _top_level_functions(path):
         for node in _tree(path).body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
+
+
+def _top_level_function(path, name):
+    for node in _tree(path).body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            return node
+    return None
 
 
 def _calc_import_allowed(name):
@@ -812,6 +829,7 @@ def test_main_is_thin_assembly_point_without_routes_or_models():
         elif isinstance(node, ast.Import):
             used_names.update(alias.name.split(".")[-1] for alias in node.names)
     assert used_names.isdisjoint({"BaseModel", "APIRouter"})
+    assert "on_event" not in used_names
     assert "create_app" in source
     assert "app = create_app()" in source
     assert "lifespan" in source
@@ -829,6 +847,48 @@ def test_main_exposes_ctx_seam_and_optional_ctx_parameter():
     assert list(parameters) == ["ctx"]
     assert parameters["ctx"].default is None
     assert mainmod.ctx is mainmod.app.state.ctx
+
+
+def test_main_calls_create_context_only_inside_create_app():
+    tree = _tree(CORE / "main.py")
+    create_app = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "create_app"
+    )
+    all_calls = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call) and _call_name(node) == "create_context"
+    ]
+    inside_calls = [
+        node
+        for node in ast.walk(create_app)
+        if isinstance(node, ast.Call) and _call_name(node) == "create_context"
+    ]
+    assert len(all_calls) == 1
+    assert inside_calls == all_calls
+
+
+def test_main_lifespan_logs_startup_inside_create_app():
+    tree = _tree(CORE / "main.py")
+    create_app = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == "create_app"
+    )
+    lifespans = [
+        node
+        for node in create_app.body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "lifespan"
+    ]
+    assert len(lifespans) == 1
+    calls = {
+        _call_name(node)
+        for node in ast.walk(lifespans[0])
+        if isinstance(node, ast.Call)
+    }
+    assert "log_startup" in calls
 
 
 @pytest.mark.parametrize("name", WEB_PACKAGE_FILES)
@@ -864,7 +924,55 @@ def test_web_does_not_import_main():
 @pytest.mark.parametrize("name", WEB_ROUTE_MODULES)
 def test_web_route_module_defines_build_router(name):
     path = CORE / "web" / f"{name}.py"
-    assert "build_router" in _top_level_functions(path)
+    function = _top_level_function(path, "build_router")
+    assert function is not None
+    parameters = [arg.arg for arg in function.args.args]
+    if name == "routes_static":
+        assert "ctx" not in parameters
+    else:
+        assert "ctx" in parameters
+
+
+def test_web_does_not_import_lower_layers_or_process_modules():
+    static_path = CORE / "web" / "routes_static.py"
+    offenders = []
+    for path in _py_files(CORE / "web"):
+        for name in _import_targets(path):
+            forbidden = any(_is_module_or_child(name, bad) for bad in WEB_FORBIDDEN_IMPORTS)
+            store_outside_static = _is_module_or_child(name, "corepy.store") and not (
+                path == static_path and _is_module_or_child(name, WEB_STATIC_STORE_IMPORT)
+            )
+            if forbidden or store_outside_static:
+                offenders.append((_relative(path), name))
+    assert offenders == []
+
+
+def test_route_handlers_are_defined_only_in_web_route_modules():
+    route_methods = {
+        "get",
+        "post",
+        "put",
+        "delete",
+        "patch",
+        "options",
+        "head",
+        "api_route",
+        "websocket",
+    }
+    handlers = {}
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for decorator in node.decorator_list:
+                target = decorator.func if isinstance(decorator, ast.Call) else decorator
+                if isinstance(target, ast.Attribute) and target.attr in route_methods:
+                    handlers.setdefault(_relative(path), []).append(node.name)
+    api_files = {f"corepy/web/{name}.py" for name in WEB_API_ROUTE_MODULES}
+    static_files = {f"corepy/web/{name}.py" for name in WEB_ROUTE_MODULES if name not in WEB_API_ROUTE_MODULES}
+    assert set(handlers) == api_files | static_files
+    assert sum(len(handlers[file]) for file in api_files) == 35
+    assert sum(len(handlers[file]) for file in static_files) == 4
 
 
 def test_web_models_are_only_fourteen_request_schemas():
@@ -993,6 +1101,34 @@ def test_desktop_wrapper_exports_main_and_stays_thin(name):
             continue
         unexpected.append(type(node).__name__)
     assert unexpected == []
+
+
+def test_desktop_package_exports_overlay_command():
+    from corepy.desktop import overlay as overlay_module
+    from corepy.desktop import overlay_command
+
+    assert overlay_command is overlay_module.overlay_command
+
+
+def test_desktop_does_not_import_lower_layers_or_define_second_hotkey():
+    forbidden = ("corepy.calc", "corepy.engine", "corepy.market", BRIDGE)
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(DESKTOP)
+        for name in _import_targets(path)
+        if any(_is_module_or_child(name, bad) for bad in forbidden)
+    ]
+    assert offenders == []
+    hotkey_files = set()
+    for path in _py_files(CORE):
+        for node in ast.walk(_tree(path)):
+            hotkey_symbol = (
+                (isinstance(node, ast.Attribute) and node.attr == "RegisterHotKey")
+                or (isinstance(node, ast.Name) and node.id == "RegisterHotKey")
+            )
+            if hotkey_symbol:
+                hotkey_files.add(_relative(path))
+    assert hotkey_files == {"corepy/desktop/hotkey_app.py"}
 
 
 def test_desktop_modules_have_no_forbidden_top_level_imports():
