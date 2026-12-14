@@ -456,11 +456,13 @@ if __name__ == "__main__":
     a = ap.parse_args()
 
     t0 = time.time()
-    base_xml = open(a.build, encoding="utf-8-sig").read()
+    with open(a.build, encoding="utf-8-sig") as f:
+        base_xml = f.read()
     base = calc_and_capture(base_xml)
     result = {"base": base, "new": {}}
     if a.item_file and a.slot:
-        item_text = open(a.item_file, encoding="utf-8").read()
+        with open(a.item_file, encoding="utf-8") as f:
+            item_text = f.read()
         for slot in a.slot:
             swapped = equip(base_xml, item_text, slot)
             result["new"][slot] = calc_and_capture(swapped)
