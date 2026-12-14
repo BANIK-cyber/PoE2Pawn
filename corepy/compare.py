@@ -334,43 +334,50 @@ def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn):
     for key, label, slot in SLOT_FACTORS:
         ref_item = slot_item_text(ref_xml, slot)
         if not ref_item:
-            factors.append(_factor(key, label, False,
-                                   "В эталонном билде слот отсутствует"))
+            factors.append(_factor(key, label, available=False,
+                                   reason="В эталонном билде слот отсутствует"))
             continue
         try:
             candidate = apply_slot(my_xml, slot, ref_item)
         except Exception as e:  # noqa: BLE001
-            factors.append(_factor(key, label, False, f"Не удалось подставить: {e}"))
+            factors.append(_factor(key, label, available=False,
+                                   reason=f"Не удалось подставить: {e}"))
             continue
-        factors.append(_factor(key, label, True, "", (candidate, slot)))
+        factors.append(_factor(key, label, available=True, reason="",
+                               calc=(candidate, slot)))
 
     # Support Gems
     ref_gems = group_gems(ref_xml)
     if not ref_gems:
-        factors.append(_factor("supports", "Support Gems", False,
-                               "в эталоне нет камней поддержки"))
+            factors.append(_factor("supports", "Support Gems", available=False,
+                                   reason="в эталоне нет камней поддержки"))
     else:
         try:
             candidate, err = apply_supports(my_xml, ref_xml)
         except Exception as e:  # noqa: BLE001
             candidate, err = None, str(e)
         if candidate:
-            factors.append(_factor("supports", "Support Gems", True, "", candidate))
+            factors.append(_factor("supports", "Support Gems", available=True,
+                                   reason="", calc=candidate))
         else:
-            factors.append(_factor("supports", "Support Gems", False, err or "Не удалось подставить"))
+            factors.append(_factor("supports", "Support Gems", available=False,
+                                   reason=err or "Не удалось подставить"))
 
     # Passive Tree
     if not has_tree(ref_xml):
-        factors.append(_factor("tree", "Passive Tree", False, "в эталоне нет дерева"))
+        factors.append(_factor("tree", "Passive Tree", available=False,
+                               reason="в эталоне нет дерева"))
     else:
         try:
             candidate, err = apply_tree(my_xml, ref_xml)
         except Exception as e:  # noqa: BLE001
             candidate, err = None, str(e)
         if candidate:
-            factors.append(_factor("tree", "Passive Tree", True, "", candidate))
+            factors.append(_factor("tree", "Passive Tree", available=True,
+                                   reason="", calc=candidate))
         else:
-            factors.append(_factor("tree", "Passive Tree", False, err or "Не удалось подставить"))
+            factors.append(_factor("tree", "Passive Tree", available=False,
+                                   reason=err or "Не удалось подставить"))
 
     result = []
     for f in factors:
