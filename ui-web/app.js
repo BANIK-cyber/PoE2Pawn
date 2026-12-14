@@ -418,8 +418,17 @@ function renderWhatif(r, box) {
     `<div class="wi-warn">⚠ ${esc(w.message)}</div>`).join("");
   const errs = (r.errors || []).map(e =>
     `<div class="wi-warn">${esc(e.error || JSON.stringify(e))}</div>`).join("");
+  let badge;
+  if ((r.warnings || []).length) {
+    badge = `<div class="wi-badge bad">⚠ Риск: ${esc(r.warnings[0].message)}</div>`;
+  } else if ((r.delta_pct?.dps ?? 0) > 0.05) {
+    badge = `<div class="wi-badge good">✅ Выгодно · Безопасно</div>`;
+  } else {
+    badge = `<div class="wi-badge neutral">Без изменений</div>`;
+  }
   box.innerHTML = `
     <div class="wi-title">Было → Стало</div>
+    ${badge}
     <table class="diff-table">
       <tr><th>ПОКАЗАТЕЛЬ</th><th class="num">БЫЛО</th><th class="num">СТАЛО</th><th class="num">Δ</th></tr>
       ${row("Урон (DPS)", "dps")}
@@ -518,25 +527,99 @@ el("btnAdvisor").addEventListener("click", async () => {
     return;
   }
   renderSummary(r.summary);
-
-  const rows = (r.advice || []).map(a => {
-    const medal = a.place === 1 ? "🥇" : a.place === 2 ? "🥈" : "🥉";
-    const price = a.price || "цена неизвестна";
-    const eff = a.dps_per_divine != null ? `${a.dps_per_divine} %/Divine`
-      : (a.per_currency != null ? `${a.per_currency} %/ед (курс не задан)` : "эффективность недоступна");
-    const link = a.trade_url
-      ? ` · <a href="${esc(a.trade_url)}" target="_blank" style="color:var(--gold)">Найти на Trade</a>`
-      : ` · <span class="muted">Trade недоступен</span>`;
-    return `<div class="row-item ${a.place === 1 ? "ok" : ""}">
-      <div class="head"><span class="t">${medal} ${esc(a.slot)} · ${esc(a.mod)}</span>
-        <span class="val" style="color:var(--green)">+${(a.dps_gain ?? 0).toFixed(1)}% урона</span></div>
-      <div class="d">${esc(price)} · эффективность ${esc(eff)}${link}</div>
-    </div>`;
-  }).join("");
-
-  el("economy").innerHTML = rows || `<div class="muted">${esc(r.note || "в бюджете ничего нет")}</div>`;
+  const cards = advisorCards(r.advice || [], window.__devRows || []);
+  el("economy").innerHTML = cards || `<div class="muted">${esc(r.note || "в бюджете ничего нет")}</div>`;
   if (r.note) {
     el("economy").innerHTML += `<div class="muted" style="font-size:12px;margin-top:6px">${esc(r.note)}</div>`;
+  }
+});
+
+const SLOT_EN = { "кольцо 1": "Ring 1", "кольцо 2": "Ring 2", "амулет": "Amulet" };
+let __wiCart = {};
+
+function advisorCards(items, devRows) {
+  const cards = [];
+  items.forEach(a => {
+    cards.push({
+      kind: "item", title: `${a.slot}: ${a.mod}`,
+      sub: `место ${a.place}`,
+      dps: a.dps_gain ?? 0, ehp: a.ehp_gain ?? 0,
+      price: a.price_divine != null ? `~${Number(a.price_divine).toFixed(2)} Divine`
+        : (a.price || "Цена недоступна"),
+      per: a.dps_per_divine != null ? `${a.dps_per_divine}% DPS / Divine`
+        : (a.per_currency != null ? `${a.per_currency}% DPS / ед.` : "эффективность недоступна"),
+      tradeUrl: a.trade_url || null,
+      changes: [{ kind: "mod", slot: SLOT_EN[a.slot] || a.slot, label: a.mod }],
+    });
+  });
+  (devRows || []).filter(r => r.kind === "support" && r.dps > 0.5).slice(0, 3).forEach(r => {
+    const parts = (r.label || "").split(" → ");
+    const newName = parts.length > 1 ? parts[1].trim() : (r.label || "");
+    const oldName = parts.length > 1 ? parts[0].trim() : null;
+    cards.push({
+      kind: "support", title: `Support Gem: ${newName}`,
+      sub: oldName ? `заменить ${oldName}` : "",
+      dps: r.dps ?? 0, ehp: 0,
+      price: "Бесплатно", per: "—",
+      tradeUrl: null,
+      changes: [{ kind: "support", old_gem: oldName, new_gem: newName }],
+    });
+  });
+  cards.sort((a, b) => b.dps - a.dps);
+  __wiCart = {};
+  const html = cards.map((c, i) => {
+    __wiCart[i] = c.changes;
+    const sev = c.kind === "item" && c.tradeUrl ? "ok" : (c.kind === "support" ? "mid" : "high");
+    const trade = c.tradeUrl
+      ? `<a class="ghost small" href="${esc(c.tradeUrl)}" target="_blank" rel="noopener">Найти на Trade</a>`
+      : `<span class="adv-off">[ Trade недоступен ]</span>`;
+    return `<div class="adv-card ${sev}">
+      <label class="adv-check"><input type="checkbox" data-wi-idx="${i}"></label>
+      <div class="adv-body">
+        <div class="adv-title">${esc(c.title)}</div>
+        ${c.sub ? `<div class="adv-sub">${esc(c.sub)}</div>` : ""}
+        <div class="adv-effects">
+          <span class="${c.dps > 0 ? "plus" : "muted"}">+${Number(c.dps).toFixed(2)}% DPS</span>
+          ${c.ehp ? `<span class="${c.ehp > 0 ? "plus" : "minus"}">${c.ehp > 0 ? "+" : ""}${Number(c.ehp).toFixed(2)}% EHP</span>` : ""}
+        </div>
+        <div class="adv-econ">${esc(c.price)} · ${esc(c.per)}</div>
+        <div class="adv-actions">
+          ${trade}
+          <button class="ghost small" data-wi-one="${i}">Примерить</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  const bar = cards.length ? `<div class="adv-cart">
+      <button class="primary small" id="wiCartApply" disabled>Примерить выбранные (0)</button>
+    </div>` : "";
+  return html + bar;
+}
+
+function __refreshCartBtn() {
+  const btn = document.getElementById("wiCartApply");
+  if (!btn) return;
+  const n = document.querySelectorAll('input[data-wi-idx]:checked').length;
+  btn.disabled = n === 0;
+  btn.textContent = `Примерить выбранные (${n})`;
+}
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.matches && e.target.matches('input[data-wi-idx]')) __refreshCartBtn();
+});
+
+document.addEventListener("click", async (e) => {
+  const one = e.target.closest && e.target.closest("[data-wi-one]");
+  if (one) {
+    const changes = __wiCart[one.dataset.wiOne] || [];
+    if (changes.length) await runWhatif(changes, "devWhatif");
+    return;
+  }
+  const cart = e.target.closest && e.target.closest("#wiCartApply");
+  if (cart) {
+    const picked = [...document.querySelectorAll("input[data-wi-idx]:checked")]
+      .flatMap(cb => __wiCart[cb.dataset.wiIdx] || []);
+    if (picked.length) await runWhatif(picked, "devWhatif");
   }
 });
 
@@ -810,6 +893,19 @@ Prismatic Ring
 }
 
 if (location.search.includes("demo=steps")) { setTimeout(() => el("btnSteps").click(), 800); }
+
+if (location.search.includes("demo=cards")) {
+  setTimeout(() => {
+    el("economy").innerHTML = advisorCards([
+      { place: 1, slot: "кольцо 1", mod: "+25% к скорости каста", dps_gain: 20.83,
+        ehp_gain: 0, price: "0.8 divine", price_divine: 0.8, dps_per_divine: 26.04,
+        trade_url: "https://www.pathofexile.com/trade2/search/poe2/x" },
+      { place: 2, slot: "амулет", mod: "+40% к урону молнии", dps_gain: 7.17,
+        ehp_gain: 1.2, price: null, price_divine: null, dps_per_divine: null,
+        trade_url: null },
+    ], [{ kind: "support", label: "Spell Cascade → Concentrated Area", dps: 85.72 }]);
+  }, 700);
+}
 
 if (location.search.includes("demo=moves")) {
   setTimeout(() => el("btnMoves").click(), 800);

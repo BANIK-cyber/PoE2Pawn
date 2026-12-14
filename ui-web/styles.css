@@ -371,3 +371,32 @@ footer#statusbar {
 .wi-title { font-size: 10.5px; letter-spacing: 1.3px; color: var(--gold-dim); margin-bottom: 4px; text-transform: uppercase; }
 .wi-warn { color: var(--red); font-size: 12.5px; margin-top: 4px; }
 .tag-sample { display: inline-block; border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; margin-left: 6px; font-size: 11px; color: var(--muted); }
+
+.adv-card {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  border-radius: 10px;
+  padding: 11px 13px;
+  margin-bottom: 8px;
+}
+.adv-card.ok { border-left-color: var(--green); }
+.adv-card.mid { border-left-color: var(--amber); }
+.adv-card.high { border-left-color: var(--red); }
+.adv-check { padding-top: 2px; }
+.adv-title { font-weight: 600; font-size: 14px; }
+.adv-sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
+.adv-effects { display: flex; gap: 12px; margin-top: 5px; font-size: 13px; }
+.adv-econ { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+.adv-actions { display: flex; gap: 8px; margin-top: 7px; align-items: center; flex-wrap: wrap; }
+.adv-off { color: var(--muted); font-size: 12px; }
+.adv-cart { margin-top: 8px; }
+.wi-badge { display: inline-block; padding: 4px 10px; border-radius: 8px; font-size: 12.5px; margin: 4px 0 8px; }
+.wi-badge.good { background: rgba(111,191,127,.12); color: var(--green); border: 1px solid rgba(111,191,127,.35); }
+.wi-badge.bad { background: rgba(208,111,111,.12); color: var(--red); border: 1px solid rgba(208,111,111,.35); }
+.wi-badge.neutral { background: rgba(255,255,255,.03); color: var(--muted); border: 1px solid var(--line); }
+.adv-actions a { color: var(--gold); text-decoration: none; border: 1px solid var(--line); border-radius: 7px; padding: 6px 11px; font-size: 12px; background: linear-gradient(180deg, #221e14, #191609); }
+.adv-actions a:hover { border-color: var(--gold-dim); }
