@@ -1,6 +1,6 @@
 import ctypes, os, sys, json, time, tempfile, uuid, threading, functools
 
-_LOCK = threading.RLock()
+_LUA_LOCK = threading.RLock()
 import xml.etree.ElementTree as ET
 
 POB = os.environ.get("PAWN_POB") or os.path.expandvars(r"%LOCALAPPDATA%\Programs\PathOfBuilding-PoE2")
@@ -74,7 +74,7 @@ run('arg = { [0] = "pob" }', "arg")
 run('local _p = print; __pob_print = _p', "print")
 run_file(os.path.join(POB, "HeadlessWrapper.lua"), "wrapper")
 
-def ensure_ready():
+def _ensure_ready_unlocked():
     """Проверяет, что обёртка PoB загрузилась, и при необходимости грузит её снова."""
     try:
         run("if type(loadBuildFromXML) ~= 'function' then error('нет loadBuildFromXML') end", "ready")
@@ -89,7 +89,7 @@ def ensure_ready():
             raise RuntimeError(f"PoB-обёртка не загрузилась: {first}")
 
 
-def calc_and_capture(xml_text, want_groups=False):
+def _calc_and_capture_unlocked(xml_text, want_groups=False):
     """То же, но перехватывает PAWN| строки из stdout через файл."""
     path = os.path.join(_tmpdir(), f"pawn_build_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -202,7 +202,7 @@ def calc_and_capture(xml_text, want_groups=False):
         data["groups"] = parsed
     return data
 
-def calc_tree(xml_text, depth=2, limit=40, pairs_top=6):
+def _calc_tree_unlocked(xml_text, depth=2, limit=40, pairs_top=6):
     """Перебирает узлы на границе дерева и возвращает прирост DPS от каждого."""
     path = os.path.join(_tmpdir(), f"pawn_tree_run_{uuid.uuid4().hex}.xml")
     with open(path, "w", encoding="utf-8", newline="") as f:
@@ -443,19 +443,25 @@ if __name__ == "__main__":
     print(json.dumps(result, ensure_ascii=False))
 
 
-def _serialized(fn):
-    """Один Lua-движок на процесс: параллельные вызовы должны ждать друг друга."""
-    @functools.wraps(fn)
-    def wrapper(*args, **kwargs):
-        with _LOCK:
-            return fn(*args, **kwargs)
-    return wrapper
-
-
 def calc(xml_text):
     """Оставлено для совместимости: возвращает те же данные, что calc_and_capture."""
     return calc_and_capture(xml_text)
 
 
-calc = _serialized(calc)
-calc_tree = _serialized(calc_tree)
+
+def ensure_ready():
+    """Проверка готовности обёртки PoB — строго под замком Lua."""
+    with _LUA_LOCK:
+        return _ensure_ready_unlocked()
+
+
+def calc_and_capture(xml_text, want_groups=False):
+    """Расчёт билда. Замок держится на всю последовательность вызовов Lua."""
+    with _LUA_LOCK:
+        return _calc_and_capture_unlocked(xml_text, want_groups=want_groups)
+
+
+def calc_tree(xml_text, depth=2, limit=40, pairs_top=6):
+    """Перебор узлов дерева — под тем же замком."""
+    with _LUA_LOCK:
+        return _calc_tree_unlocked(xml_text, depth=depth, limit=limit, pairs_top=pairs_top)
