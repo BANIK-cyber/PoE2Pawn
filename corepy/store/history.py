@@ -1,12 +1,9 @@
-"""Порт BuildHistory.ps1 + BuildImport.ps1: импорт билда и история."""
-import hashlib
+"""Хранение истории билдов в data/builds.json."""
 import json
 import os
 from datetime import datetime
 
-from ..calc import build as buildmod
-from ..calc import importcodes
-from . import config, paths
+from . import paths
 
 
 def _history_path():
@@ -43,54 +40,3 @@ def add_entry(title, path, source="import"):
     items = [entry, *items]
     save_history(items[:12])
     return entry
-
-
-def set_current_build(path):
-    config.save({"buildPath": path})
-
-
-def build_title(xml_path):
-    b = buildmod.load_build(xml_path)
-    return b, f"{b['class']} · {b['ascendancy']} · {b['level']} ур."
-
-
-def import_build(code=None, path=None):
-    """Принимает PoB-код или путь к XML, сохраняет копию и делает её текущей."""
-    xml_text = None
-    if path and os.path.exists(path):
-        with open(path, encoding="utf-8-sig") as f:
-            xml_text = f.read()
-    elif code:
-        xml_text = importcodes.decode_pob_code(code)
-
-    if not xml_text or "<PathOfBuilding" not in xml_text:
-        return {"ok": False, "error": "не разобрал код или путь"}
-
-    BUILDS_DIR = paths.builds_dir()
-    digest = hashlib.sha1(xml_text.encode("utf-8")).hexdigest()[:12]
-    out_path = os.path.join(BUILDS_DIR, f"build-{digest}.xml")
-    if not os.path.exists(out_path) or os.path.getsize(out_path) != len(xml_text.encode("utf-8")):
-        with open(out_path, "w", encoding="utf-8") as f:
-            f.write(xml_text)
-
-    try:
-        b, title = build_title(out_path)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"PoB не разобрал XML: {e}"}
-
-    set_current_build(out_path)
-    entry = add_entry(title, out_path, "import")
-    return {"ok": True, "path": out_path, "title": title, "entry": entry,
-            "build": {"class": b["class"], "ascendancy": b["ascendancy"], "level": b["level"]}}
-
-
-def switch_build(path):
-    if not path or not os.path.exists(path):
-        return {"ok": False, "error": "файл не найден"}
-    try:
-        _, title = build_title(path)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": f"PoB не разобрал XML: {e}"}
-    set_current_build(path)
-    add_entry(title, path, "switch")
-    return {"ok": True, "title": title, "path": path}

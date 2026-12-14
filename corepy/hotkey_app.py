@@ -65,7 +65,7 @@ def show_overlay(payload):
 
 
 def _toggle_overlay():
-    from . import overlay
+    from .app import overlay
     settings = overlay.set_enabled(not overlay.get().get("overlayEnabled", True))
     state = "включён" if settings["overlayEnabled"] else "выключен"
     show_overlay({"verdict": "maybe", "label": f"ОВЕРЛЕЙ {state.upper()}",
@@ -74,7 +74,7 @@ def _toggle_overlay():
 
 
 def _toggle_lock():
-    from . import overlay
+    from .app import overlay
     settings = overlay.set_locked(not overlay.get().get("overlayLocked", True))
     state = "закреплён" if settings["overlayLocked"] else "можно тащить мышью"
     show_overlay({"verdict": "maybe", "label": f"ОВЕРЛЕЙ {state.upper()}",

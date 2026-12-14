@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from corepy.app import builds as app_builds
 from corepy.calc import applied as calc_applied
 from corepy.store import applied, applog, config, history, paths
 
@@ -115,7 +116,7 @@ def test_history_set_current_build_writes_only_user_config(monkeypatch, writable
         json.dumps({"triggerMin": 1, "triggerMax": 9}, ensure_ascii=False), encoding="utf-8"
     )
 
-    history.set_current_build("/tmp/build.xml")
+    app_builds.set_current_build("/tmp/build.xml")
 
     assert json.loads(user.read_text(encoding="utf-8")) == {
         "triggerMin": 1,

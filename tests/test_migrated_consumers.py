@@ -305,7 +305,7 @@ def test_native_window_uses_store_paths_and_falls_back_without_webview(monkeypat
 
 
 def test_overlay_save_position_writes_through_config_store(monkeypatch, tmp_path):
-    from corepy import overlay
+    from corepy.app import overlay
     from corepy.store import paths
 
     bundle = tmp_path / "bundle"

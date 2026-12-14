@@ -12,6 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
+from corepy.calc import itemcompare, parser
+from corepy.engine import pob as pobmod
 from corepy.store import applied as appliedmod
 from corepy.store import applog, config, paths
 from corepy.store import history as historymod
@@ -603,8 +605,8 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
         })
         return {"ok": True, "verdict": "b"}
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", fake_get_base)
-    monkeypatch.setattr(mainmod.itemcompare, "compare", fake_compare)
+    monkeypatch.setattr(pobmod, "get_base", fake_get_base)
+    monkeypatch.setattr(itemcompare, "compare", fake_compare)
 
     response = client.post(
         "/api/compare-items",
@@ -613,7 +615,7 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "verdict": "b"}
-    assert base_calls == [str(Path(mainmod._load_build()["path"]))]
+    assert base_calls == [str(Path(mainmod.ctx.session.load_build()["path"]))]
     call = compare_calls[0]
     assert call["a"] == RING
     assert call["b"] == BETTER_RING
@@ -639,9 +641,9 @@ def test_compare_items_passes_calc_fn_without_groups(client, monkeypatch):
         equip_calls.append((xml_text, item_text, slot_name))
         return f"{xml_text}<!-- {item_text.splitlines()[1]} -->"
 
-    monkeypatch.setattr(mainmod.pobmod, "calc_xml", fake_calc)
-    monkeypatch.setattr(mainmod.pobmod, "equip", fake_equip)
-    monkeypatch.setattr(mainmod.pobmod, "get_base", fail_get_base)
+    monkeypatch.setattr(pobmod, "calc_xml", fake_calc)
+    monkeypatch.setattr(pobmod, "equip", fake_equip)
+    monkeypatch.setattr(pobmod, "get_base", fail_get_base)
 
     response = client.post(
         "/api/compare-items",
@@ -667,7 +669,7 @@ def test_compare_items_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.post(
         "/api/compare-items", json={"a": RING, "b": BETTER_RING}
@@ -783,7 +785,7 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path, mo
         encoding="utf-8",
     )
     cleared = []
-    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/switch", json={"path": str(path)})
 
@@ -819,7 +821,7 @@ def test_switch_invalid_path_or_xml(client, tmp_path):
 def test_reload_contract_and_cache_reset(client, monkeypatch):
     mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
-    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/reload")
 
@@ -898,7 +900,7 @@ def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
     appliedmod.add("Ring 2", RING, "Test Ring")
     mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
-    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={"slot": "Ring 2"})
 
@@ -918,7 +920,7 @@ def test_unapply_without_slot_removes_all(client, monkeypatch):
     appliedmod.add("Ring 2", RING, "Test Ring")
     mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
     cleared = []
-    monkeypatch.setattr(mainmod.pobmod, "cache_clear", lambda: cleared.append("cache"))
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={})
 
@@ -933,7 +935,7 @@ def test_unhandled_exception_returns_500_and_logs(client, monkeypatch):
     def boom(_text):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(mainmod.parser, "is_item_text", boom)
+    monkeypatch.setattr(parser, "is_item_text", boom)
 
     response = client.post("/api/is-item", json={"text": RING})
 

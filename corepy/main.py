@@ -4,14 +4,12 @@
 по мере переноса модулей из lib/*.ps1. Сверка с PowerShell-ядром
 делается тестом tools/diff/diff_item.py.
 """
-import json
 import os
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import overlay as overlaymod
 from .app.context import create_context
 from .calc import advice as advicemod
 from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
@@ -19,15 +17,12 @@ from .calc import compare as comparemod
 from .calc import dev as devmod
 from .calc import doctor as doctormod
 from .calc import economy as economymod
-from .calc import itemcompare
 from .calc import whatif as whatifmod
 from .engine import pob as pobmod
 from .market import trade as trademod
-from .store import applied as appliedmod
 from .store import applog, paths
 from .store import config as settingsmod
 from .store import datasets as datasetsmod
-from .store import history as historymod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 ctx = create_context()
@@ -170,38 +165,12 @@ def debug_pob():
 
 @app.post("/api/item")
 def item(req: ItemRequest):
-    if not parser.is_item_text(req.text):
-        return {"ok": False, "error": "это не предмет"}
-    parsed = parser.parse_item(req.text)
-    result = None
-    b, _xml, _calc = _effective()
-    if b:
-        result = buildmod.compare_item(b, parsed)
-    return {"ok": True, "item": parsed, "result": result}
+    return ctx.items.item(req.text)
 
 
 @app.get("/api/build")
 def get_build():
-    b, _xml, _calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    slots = [
-        {"slot": k, "name": v["name"], "base": v["base"], "rarity": v["rarity"]}
-        for k, v in b["slots"].items()
-    ]
-    return {
-        "ok": True,
-        "class": b["class"],
-        "ascendancy": b["ascendancy"],
-        "level": b["level"],
-        "mainSkill": b["mainSkill"],
-        "mainGemLevel": b["mainGemLevel"],
-        "supports": b["supportCount"],
-        "hasTrigger": b["hasTrigger"],
-        "triggerSources": b["triggerSources"],
-        "stats": b["stats"],
-        "slots": slots,
-    }
+    return ctx.builds.build()
 
 
 @app.get("/api/advice")
@@ -405,18 +374,7 @@ class CompareItemsRequest(BaseModel):
 
 @app.post("/api/compare-items")
 def post_compare_items(req: CompareItemsRequest):
-    b, xml, calc = _effective()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    if calc is None:
-        try:
-            calc = pobmod.get_base(b["path"])
-        except Exception as e:  # noqa: BLE001
-            return {"ok": False, "error": f"PoB: {e}"}
-    return itemcompare.compare(
-        req.a, req.b, build=b, base_calc=calc, xml=xml, slot=req.slot,
-        calc_fn=lambda xml_text: pobmod.calc_xml(xml_text, want_groups=False),
-        equip=pobmod.equip)
+    return ctx.items.compare_items(req.a, req.b, req.slot)
 
 
 @app.post("/api/ref")
@@ -505,32 +463,10 @@ def currency_icon(name: str):
 
 @app.post("/api/overlay")
 def post_overlay(req: OverlayRequest):
-    import subprocess
-    import sys
-    cfg = _load_cfg()
-    settings = overlaymod.get()
-    if not settings.get("overlayEnabled", True):
-        return {"ok": True, "skipped": "оверлей выключен"}
-    pos = {}
-    if settings.get("overlayX") is not None and settings.get("overlayY") is not None:
-        pos = {"x": settings["overlayX"], "y": settings["overlayY"]}
-    payload = {
+    return ctx.overlay.launch({
         "verdict": req.verdict, "label": req.label, "name": req.name,
-        "reasons": req.reasons, "seconds": req.seconds, "position": pos,
-    }
-    try:
-        arg = json.dumps(payload, ensure_ascii=False)
-        if paths.FROZEN:
-            # в собранном .exe запускаем сами себя с флагом
-            cmd = [sys.executable, "--overlay", arg]
-            cwd = paths.WRITABLE
-        else:
-            cmd = [sys.executable, "-m", "corepy.overlay_app", arg]
-            cwd = ROOT
-        subprocess.Popen(cmd, cwd=cwd, creationflags=0x08000000)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": str(e)}
-    return {"ok": True}
+        "reasons": req.reasons, "seconds": req.seconds,
+    })
 
 
 class OverlaySettings(BaseModel):
@@ -540,34 +476,27 @@ class OverlaySettings(BaseModel):
 
 @app.get("/api/overlay/settings")
 def get_overlay_settings():
-    return {"ok": True, **overlaymod.get()}
+    return {"ok": True, **ctx.overlay.state()}
 
 
 @app.post("/api/overlay/settings")
 def set_overlay_settings(req: OverlaySettings):
-    if req.enabled is not None:
-        overlaymod.set_enabled(req.enabled)
-    if req.locked is not None:
-        overlaymod.set_locked(req.locked)
-    return {"ok": True, **overlaymod.get()}
+    return {"ok": True, **ctx.overlay.update(enabled=req.enabled, locked=req.locked)}
 
 
 @app.post("/api/import")
 def post_import(req: ImportRequest):
-    return historymod.import_build(code=req.code, path=req.path)
+    return ctx.builds.import_build(code=req.code, path=req.path)
 
 
 @app.get("/api/history")
 def get_history():
-    return {"ok": True, "items": historymod.read_history()}
+    return ctx.builds.history()
 
 
 @app.post("/api/switch")
 def post_switch(req: SwitchRequest):
-    res = historymod.switch_build(req.path)
-    if res.get("ok"):
-        pobmod.cache_clear()
-    return res
+    return ctx.builds.switch(req.path)
 
 
 class ApplyRequest(BaseModel):
@@ -581,53 +510,23 @@ class UnapplyRequest(BaseModel):
 
 @app.post("/api/apply")
 def post_apply(req: ApplyRequest):
-    if not parser.is_item_text(req.text):
-        return {"ok": False, "error": "это не предмет"}
-    item = parser.parse_item(req.text)
-    slot = req.slot or item.get("slot")
-    if not slot:
-        return {"ok": False, "error": "не понял слот"}
-    # у кольца/оружия в билде два слота: выбираем тот, куда предмет реально встанет
-    b = _load_build()
-    if b:
-        try:
-            best = buildmod.compare_item(b, item)
-            if best and best.get("slot"):
-                slot = best["slot"]
-        except Exception:  # noqa: BLE001
-            pass
-    name = item.get("name") or ""
-    appliedmod.add(slot, item.get("pobText") or req.text, name)
-    ctx.cache.clear()
-    return {"ok": True, "slot": slot, "name": name, "count": len(appliedmod.load())}
+    return ctx.items.apply(req.text, req.slot)
 
 
 @app.post("/api/unapply")
 def post_unapply(req: UnapplyRequest):
-    items = appliedmod.remove(req.slot)
-    ctx.cache.clear()
-    # цифры PoB изменились — сбрасываем кэш расчётов по XML
-    pobmod.cache_clear()
-    return {"ok": True, "count": len(items), "items": items}
+    return ctx.items.unapply(req.slot)
 
 
 @app.get("/api/applied")
 def get_applied():
-    items = appliedmod.load()
-    return {"ok": True, "count": len(items),
-            "items": [{"slot": x.get("slot"), "name": x.get("name")} for x in items]}
+    return ctx.items.applied()
 
 
 @app.post("/api/reload")
 def post_reload():
     """Перечитать билд с диска и сбросить кэши (как F5 в старом окне)."""
-    ctx.cache.clear()
-    pobmod.cache_clear()
-    parser._db_cache = None
-    b = _load_build()
-    if not b:
-        return {"ok": False, "error": "билд не загружен"}
-    return {"ok": True, "title": f"{b['class']} · {b['ascendancy']} · {b['level']} ур."}
+    return ctx.builds.reload()
 
 
 class SettingsRequest(BaseModel):
@@ -853,8 +752,4 @@ def post_whatif(req: WhatIfRequest):
 
 @app.post("/api/is-item")
 def is_item(req: ItemRequest):
-    return {
-        "ok": True,
-        "isItem": parser.is_item_text(req.text),
-        "isRussian": parser.is_russian_item(req.text),
-    }
+    return ctx.items.is_item(req.text)

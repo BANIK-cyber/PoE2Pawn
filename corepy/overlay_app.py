@@ -45,7 +45,7 @@ def main():
         return
     data = json.loads(sys.argv[1])
 
-    from . import overlay
+    from .app import overlay
     settings = overlay.get()
     if not settings.get("overlayEnabled", True) and not data.get("force"):
         return
