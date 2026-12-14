@@ -39,10 +39,18 @@ class ConfigStore:
         return paths.res("config.json")
 
     def load(self):
+        bundled = _read(self.bundled_path())
+        user = _read(self.user_path())
         cfg = dict(DEFAULTS)
-        cfg.update(_read(self.bundled_path()))
-        cfg.update(_read(self.user_path()))
+        cfg.update(bundled)
+        cfg.update(user)
+        cfg["pobPath"] = self._layer_pob_path(user) or self._layer_pob_path(bundled)
         return cfg
+
+    @staticmethod
+    def _layer_pob_path(layer):
+        """Путь PoB одного слоя: непустой pobPath важнее непустого pobDir."""
+        return layer.get("pobPath") or layer.get("pobDir")
 
     def save(self, changes: dict):
         """Применяет изменения к пользовательскому JSON и заменяет его атомарно.

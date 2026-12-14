@@ -97,6 +97,271 @@ def test_load_ignores_broken_and_non_dict_json(roots):
     assert config.load() == dict(config.DEFAULTS)
 
 
+def test_load_user_pob_path_wins_over_user_pob_dir(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {"pobPath": "bundle-pob-path", "pobDir": "bundle-pob-dir"},
+    )
+    _write_config(
+        writable / "config.json",
+        {"pobPath": "user-pob-path", "pobDir": "user-pob-dir"},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": "user-pob-path",
+        "pobDir": "user-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_user_pob_dir_used_when_user_pob_path_is_blank(roots):
+    _bundle, writable = roots
+    _write_config(
+        writable / "config.json",
+        {"pobPath": "", "pobDir": "user-pob-dir"},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": "user-pob-dir",
+        "pobDir": "user-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_user_pob_dir_used_when_user_pob_path_is_none(roots):
+    _bundle, writable = roots
+    _write_config(
+        writable / "config.json",
+        {"pobPath": None, "pobDir": "user-pob-dir"},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": "user-pob-dir",
+        "pobDir": "user-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_user_pob_dir_wins_over_bundled_pob_path(roots):
+    bundle, writable = roots
+    _write_config(bundle / "config.json", {"pobPath": "bundle-pob-path"})
+    _write_config(writable / "config.json", {"pobDir": "user-pob-dir"})
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": "user-pob-dir",
+        "pobDir": "user-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_bundled_pob_path_wins_over_bundled_pob_dir_without_user_paths(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {"pobPath": "bundle-pob-path", "pobDir": "bundle-pob-dir"},
+    )
+    _write_config(writable / "config.json", {"league": "Лига пользователя"})
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Лига пользователя",
+        "pobPath": "bundle-pob-path",
+        "pobDir": "bundle-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_bundled_pob_dir_used_when_bundled_pob_path_absent(roots):
+    bundle, writable = roots
+    _write_config(bundle / "config.json", {"pobDir": "bundle-pob-dir"})
+    _write_config(writable / "config.json", {"league": "Лига пользователя"})
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Лига пользователя",
+        "pobPath": "bundle-pob-dir",
+        "pobDir": "bundle-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_bundled_pob_path_used_when_user_paths_are_blank(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {"pobPath": "bundle-pob-path", "pobDir": "bundle-pob-dir"},
+    )
+    _write_config(
+        writable / "config.json",
+        {"pobPath": "", "pobDir": None, "league": "Лига пользователя"},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Лига пользователя",
+        "pobPath": "bundle-pob-path",
+        "pobDir": None,
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_bundled_pob_dir_used_when_user_paths_are_blank(roots):
+    bundle, writable = roots
+    _write_config(bundle / "config.json", {"pobDir": "bundle-pob-dir"})
+    _write_config(
+        writable / "config.json",
+        {"pobPath": None, "pobDir": "", "league": "Лига пользователя"},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Лига пользователя",
+        "pobPath": "bundle-pob-dir",
+        "pobDir": "",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_pob_path_is_none_when_both_layers_have_blank_paths(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {"pobPath": "", "pobDir": None, "league": "Упакованная лига"},
+    )
+    _write_config(
+        writable / "config.json",
+        {"pobPath": None, "pobDir": "", "onlyUser": 1},
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Упакованная лига",
+        "pobPath": None,
+        "pobDir": "",
+        "onlyUser": 1,
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_keeps_other_and_unknown_keys_from_both_layers(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {
+            "triggerMin": 1,
+            "triggerMax": 100,
+            "divineRate": 12.5,
+            "overlayEnabled": False,
+            "overlayLocked": False,
+            "overlayX": 10,
+            "overlayY": 20,
+            "buildPath": "bundle.xml",
+            "unknownBundled": "да",
+            "pobPath": "bundle-pob-path",
+        },
+    )
+    _write_config(
+        writable / "config.json",
+        {
+            "triggerMax": 200,
+            "overlayEnabled": True,
+            "overlayY": 25,
+            "unknownUser": 1,
+            "pobDir": "user-pob-dir",
+        },
+    )
+
+    expected = {
+        **config.DEFAULTS,
+        "triggerMin": 1,
+        "triggerMax": 200,
+        "divineRate": 12.5,
+        "overlayEnabled": True,
+        "overlayLocked": False,
+        "overlayX": 10,
+        "overlayY": 25,
+        "buildPath": "bundle.xml",
+        "unknownBundled": "да",
+        "unknownUser": 1,
+        "pobPath": "user-pob-dir",
+        "pobDir": "user-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_broken_user_config_falls_back_to_bundled_pob_dir(roots):
+    bundle, writable = roots
+    _write_config(bundle / "config.json", {"pobDir": "bundle-pob-dir"})
+    (writable / "config.json").write_text("{не json", encoding="utf-8")
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": "bundle-pob-dir",
+        "pobDir": "bundle-pob-dir",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_non_dict_user_config_falls_back_to_bundled_pob_path(roots):
+    bundle, writable = roots
+    _write_config(
+        bundle / "config.json",
+        {"pobPath": "bundle-pob-path", "league": "Упакованная лига"},
+    )
+    (writable / "config.json").write_text(json.dumps(["не", "словарь"]), encoding="utf-8")
+
+    expected = {
+        **config.DEFAULTS,
+        "league": "Упакованная лига",
+        "pobPath": "bundle-pob-path",
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_load_keeps_pob_dir_value_verbatim(roots):
+    _bundle, writable = roots
+    raw_path = "  C:\\PoB\\PathOfBuilding\\  "
+    _write_config(writable / "config.json", {"pobDir": raw_path})
+
+    expected = {
+        **config.DEFAULTS,
+        "pobPath": raw_path,
+        "pobDir": raw_path,
+    }
+    assert config.load() == expected
+    assert config.ConfigStore().load() == expected
+
+
+def test_defaults_have_no_pob_dir_key():
+    assert config.DEFAULTS == {
+        "pobPath": None,
+        "league": "Conquerors of Wraeclast",
+        "overlayEnabled": True,
+        "overlayLocked": True,
+        "overlayX": None,
+        "overlayY": None,
+        "buildPath": None,
+    }
+    assert "pobDir" not in config.DEFAULTS
+
+
 def test_save_creates_missing_writable_directory(monkeypatch, tmp_path):
     bundle = tmp_path / "bundle"
     bundle.mkdir()
@@ -302,6 +567,85 @@ def test_effective_pob_path_falls_back_when_configured_path_lacks_lua51_dll(
 
 def test_effective_pob_path_falls_back_when_pob_path_absent(roots, monkeypatch):
     _bundle, _writable = roots
+    monkeypatch.setattr(config, "detect_pob", lambda: "найденный PoB")
+
+    assert config.effective_pob_path() == "найденный PoB"
+
+
+def test_effective_pob_path_uses_user_pob_dir_with_lua51_dll(roots, monkeypatch, tmp_path):
+    _bundle, writable = roots
+    pob_dir = tmp_path / "user-pob"
+    _make_lua51_dir(pob_dir)
+    _write_config(writable / "config.json", {"pobDir": str(pob_dir)})
+
+    def fail_detect():
+        raise AssertionError("detect_pob не должен вызываться")
+
+    monkeypatch.setattr(config, "detect_pob", fail_detect)
+
+    assert config.effective_pob_path() == str(pob_dir)
+
+
+def test_effective_pob_path_uses_bundled_pob_dir_with_lua51_dll(roots, monkeypatch, tmp_path):
+    bundle, _writable = roots
+    pob_dir = tmp_path / "bundled-pob"
+    _make_lua51_dir(pob_dir)
+    _write_config(bundle / "config.json", {"pobDir": str(pob_dir)})
+
+    def fail_detect():
+        raise AssertionError("detect_pob не должен вызываться")
+
+    monkeypatch.setattr(config, "detect_pob", fail_detect)
+
+    assert config.effective_pob_path() == str(pob_dir)
+
+
+def test_effective_pob_path_user_pob_dir_wins_over_bundled_pob_path_with_lua51_dll(
+    roots, monkeypatch, tmp_path
+):
+    bundle, writable = roots
+    user_pob = tmp_path / "user-pob"
+    bundled_pob = tmp_path / "bundled-pob"
+    _make_lua51_dir(user_pob)
+    _make_lua51_dir(bundled_pob)
+    _write_config(bundle / "config.json", {"pobPath": str(bundled_pob)})
+    _write_config(writable / "config.json", {"pobDir": str(user_pob)})
+
+    def fail_detect():
+        raise AssertionError("detect_pob не должен вызываться")
+
+    monkeypatch.setattr(config, "detect_pob", fail_detect)
+
+    assert config.effective_pob_path() == str(user_pob)
+
+
+def test_effective_pob_path_falls_back_when_user_pob_dir_lacks_lua51_dll(
+    roots, monkeypatch, tmp_path
+):
+    _bundle, writable = roots
+    pob_dir = tmp_path / "user-pob"
+    pob_dir.mkdir()
+    _write_config(writable / "config.json", {"pobDir": str(pob_dir)})
+    monkeypatch.setattr(config, "detect_pob", lambda: "найденный PoB")
+
+    assert config.effective_pob_path() == "найденный PoB"
+
+
+def test_effective_pob_path_falls_back_when_bundled_pob_dir_lacks_lua51_dll(
+    roots, monkeypatch, tmp_path
+):
+    bundle, _writable = roots
+    pob_dir = tmp_path / "bundled-pob"
+    pob_dir.mkdir()
+    _write_config(bundle / "config.json", {"pobDir": str(pob_dir)})
+    monkeypatch.setattr(config, "detect_pob", lambda: "найденный PoB")
+
+    assert config.effective_pob_path() == "найденный PoB"
+
+
+def test_effective_pob_path_falls_back_when_pob_dir_is_blank(roots, monkeypatch):
+    _bundle, writable = roots
+    _write_config(writable / "config.json", {"pobDir": ""})
     monkeypatch.setattr(config, "detect_pob", lambda: "найденный PoB")
 
     assert config.effective_pob_path() == "найденный PoB"

@@ -263,6 +263,91 @@ def test_settings_layered_over_defaults_and_bundled_config(client, monkeypatch, 
     assert body["buildPath"] == "bundle.xml"
 
 
+def test_settings_get_reports_pob_path_from_user_pob_dir(client, monkeypatch, tmp_path):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    pob_dir = tmp_path / "user-pob"
+    (bundle / "config.json").write_text(
+        json.dumps({"buildPath": "bundle.xml"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    (writable / "config.json").write_text(
+        json.dumps({"pobDir": str(pob_dir)}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.get("/api/settings")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["pobPath"] == str(pob_dir)
+    assert body["detectedPob"] is None
+    assert body["effectivePob"] is None
+    assert body["league"] == settingsmod.DEFAULTS["league"]
+    assert body["divineRate"] == 0
+    assert body["buildPath"] == "bundle.xml"
+    assert set(body) == {
+        "ok",
+        "pobPath",
+        "detectedPob",
+        "effectivePob",
+        "league",
+        "divineRate",
+        "pobAvailable",
+        "pobError",
+        "buildPath",
+    }
+
+
+def test_settings_get_reports_pob_path_from_bundled_pob_dir(client, monkeypatch, tmp_path):
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    pob_dir = tmp_path / "bundled-pob"
+    (bundle / "config.json").write_text(
+        json.dumps(
+            {"pobDir": str(pob_dir), "buildPath": "bundle.xml"},
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    (writable / "config.json").write_text(
+        json.dumps({"league": "Лига пользователя"}, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+
+    r = client.get("/api/settings")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["pobPath"] == str(pob_dir)
+    assert body["detectedPob"] is None
+    assert body["effectivePob"] is None
+    assert body["league"] == "Лига пользователя"
+    assert body["divineRate"] == 0
+    assert body["buildPath"] == "bundle.xml"
+    assert set(body) == {
+        "ok",
+        "pobPath",
+        "detectedPob",
+        "effectivePob",
+        "league",
+        "divineRate",
+        "pobAvailable",
+        "pobError",
+        "buildPath",
+    }
+
+
 def test_log_returns_tail_of_200_lines_and_data_dir(client, isolated_writable):
     lines = [f"строка {number}\n" for number in range(1, 251)]
     (isolated_writable / "poe.log").write_text("".join(lines), encoding="utf-8")
