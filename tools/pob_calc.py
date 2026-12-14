@@ -1,4 +1,10 @@
-import ctypes, os, sys, json, time, tempfile, uuid, threading, functools
+import contextlib
+import ctypes
+import json
+import os
+import threading
+import time
+import uuid
 
 _LUA_LOCK = threading.RLock()
 import xml.etree.ElementTree as ET
@@ -22,21 +28,24 @@ def _tmpdir():
     """Каталог для временных файлов: PAWN_TMP (его выбирает ядро) или cwd."""
     d = os.environ.get("PAWN_TMP")
     if d:
-        try:
+        with contextlib.suppress(Exception):
             os.makedirs(d, exist_ok=True)
             return d
-        except Exception:
-            pass
     return os.getcwd()
 
 
 lua = ctypes.CDLL(DLL)
 lua.luaL_newstate.restype = ctypes.c_void_p
-lua.luaL_openlibs.argtypes = [ctypes.c_void_p]; lua.luaL_openlibs.restype = None
-lua.luaL_loadfile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]; lua.luaL_loadfile.restype = ctypes.c_int
-lua.luaL_loadstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p]; lua.luaL_loadstring.restype = ctypes.c_int
-lua.lua_pcall.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]; lua.lua_pcall.restype = ctypes.c_int
-lua.lua_tolstring.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_size_t)]; lua.lua_tolstring.restype = ctypes.c_char_p
+lua.luaL_openlibs.argtypes = [ctypes.c_void_p]
+lua.luaL_openlibs.restype = None
+lua.luaL_loadfile.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+lua.luaL_loadfile.restype = ctypes.c_int
+lua.luaL_loadstring.argtypes = [ctypes.c_void_p, ctypes.c_char_p]
+lua.luaL_loadstring.restype = ctypes.c_int
+lua.lua_pcall.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+lua.lua_pcall.restype = ctypes.c_int
+lua.lua_tolstring.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_size_t)]
+lua.lua_tolstring.restype = ctypes.c_char_p
 
 L = lua.luaL_newstate()
 lua.luaL_openlibs(L)
@@ -79,14 +88,14 @@ def _ensure_ready_unlocked():
     try:
         run("if type(loadBuildFromXML) ~= 'function' then error('нет loadBuildFromXML') end", "ready")
         return True
-    except Exception as first:
+    except RuntimeError as first:
         os.chdir(POB)
         run_file(os.path.join(POB, "HeadlessWrapper.lua"), "wrapper-retry")
         try:
             run("if type(loadBuildFromXML) ~= 'function' then error('повторно нет loadBuildFromXML') end", "ready2")
             return True
-        except Exception:
-            raise RuntimeError(f"PoB-обёртка не загрузилась: {first}")
+        except RuntimeError:
+            raise RuntimeError(f"PoB-обёртка не загрузилась: {first}") from first
 
 
 def _calc_and_capture_unlocked(xml_text, want_groups=False):
@@ -169,13 +178,11 @@ def _calc_and_capture_unlocked(xml_text, want_groups=False):
         for k, v in pairs(res) do w:write(k .. "=" .. tostring(v) .. "\\n") end
         w:close()
     ''', "calc")
-    try:
+    with contextlib.suppress(Exception):
         run('collectgarbage("collect")', "gc")
-    except Exception:
-        pass
     data = {}
     try:
-        with open(outp, "r", encoding="utf-8") as f:
+        with open(outp, encoding="utf-8") as f:
             for line in f:
                 if "=" in line:
                     k, v = line.strip().split("=", 1)
@@ -183,10 +190,8 @@ def _calc_and_capture_unlocked(xml_text, want_groups=False):
                     except ValueError: data[k] = v
     finally:
         for junk in (path, outp):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(junk)
-            except OSError:
-                pass
     gs = data.pop("groups", "")
     if isinstance(gs, str) and gs:
         parsed = []
@@ -367,18 +372,14 @@ def _calc_tree_unlocked(xml_text, depth=2, limit=40, pairs_top=6):
                 for line in fh:
                     parts = line.rstrip("\n").split("\t")
                     if len(parts) >= 3:
-                        try:
+                        with contextlib.suppress(ValueError):
                             rows.append({"name": parts[0], "dps": float(parts[1]),
                                          "ehp": float(parts[2]),
                                          "type": parts[3] if len(parts) > 3 else ""})
-                        except ValueError:
-                            pass
     finally:
         for junk in (path, outp):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(junk)
-            except OSError:
-                pass
     rows.sort(key=lambda r: r["dps"], reverse=True)
     return rows
 

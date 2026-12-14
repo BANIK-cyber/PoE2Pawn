@@ -29,8 +29,7 @@ def make_xml(items, tree_nodes=None, supports=None):
         parts.append(f'  <Tree activeSpec="1"><Spec nodes="{tree_nodes}"/></Tree>')
     gems = ["Lightning Bolt"] if supports is None else supports
     parts.append('  <Skills><SkillSet><Skill enabled="true">')
-    for gem in gems:
-        parts.append(f'    <Gem nameSpec="{gem}" gemId="g" skillId="s" variantId="" level="18"/>')
+    parts.extend(f'    <Gem nameSpec="{gem}" gemId="g" skillId="s" variantId="" level="18"/>' for gem in gems)
     parts.append('  </Skill></SkillSet></Skills>')
     parts.append('</PathOfBuilding2>')
     return "\n".join(parts)

@@ -130,7 +130,7 @@ def test_advisor_value_mode_and_budget():
     for x in (a, b, c):
         economy.apply_metrics(x, rate=200)
     res = economy.advisor([a, b, c], budget=1, mode="value", rate=0)
-    assert [x["mod"] for x in res["advice"]][0].startswith("+10%")
+    assert res["advice"][0]["mod"].startswith("+10%")
     assert res["advice"][0]["dps_per_divine"] == pytest.approx(60.0)
     assert res["too_expensive"] == 1  # c дороже бюджета
 

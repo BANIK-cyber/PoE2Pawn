@@ -55,9 +55,10 @@ def test_single_mod_without_mutating_xml():
     res = whatif.simulate(XML, [{"kind": "mod", "slot": "Ring 1",
                                  "mod_line": "40% increased Lightning Damage"}],
                           calc_fn=fn, equip=pobmod.equip)
-    assert XML == original, "исходный XML не должен меняться"
+    assert original == XML, "исходный XML не должен меняться"
     assert calls["n"] == 2, "должно быть ровно два пересчёта: было и стало"
-    assert res["applied"] and res["applied"][0]["kind"] == "mod"
+    assert res["applied"]
+    assert res["applied"][0]["kind"] == "mod"
     # изменённый XML содержит добавленный мод
     assert "40% increased Lightning Damage" in calls["xmls"][1]
     assert res["after"]["dps"] == 13000.0

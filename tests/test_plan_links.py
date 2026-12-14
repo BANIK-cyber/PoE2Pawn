@@ -5,8 +5,6 @@ import os
 import sys
 import zlib
 
-import pytest
-
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -42,9 +40,11 @@ def test_url_for_query_encodes_query_roundtrip():
 
 def test_plan_items_get_trade_url():
     plan = trade.attach_plan_links(fake_plan(), league="Test League")
-    ring, body, empty = plan
-    assert ring["trade_url"] and ring["trade_note"] is None
-    assert body["trade_url"] and body["trade_note"] is None
+    ring, body = plan[:2]
+    assert ring["trade_url"]
+    assert ring["trade_note"] is None
+    assert body["trade_url"]
+    assert body["trade_note"] is None
     # в ссылке действительно нужные статы
     decoded = json.loads(decode_id(ring["trade_url"]))
     ids = [f["id"] for f in decoded["query"]["stats"][0]["filters"]]
@@ -60,7 +60,7 @@ def test_plan_item_without_data_has_null_url_and_reason():
 
 
 def test_plan_item_without_known_stats_has_null_url(monkeypatch):
-    monkeypatch.setattr(trade, "build_query", lambda row, status="any": None)
+    monkeypatch.setattr(trade, "build_query", lambda *_args, **_kwargs: None)
     plan = trade.attach_plan_links(fake_plan(), league="Test League")
     assert plan[0]["trade_url"] is None
     assert "справочник" in plan[0]["trade_note"]
