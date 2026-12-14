@@ -1113,6 +1113,16 @@ def test_js_route_is_defined_only_in_web_static_module():
     assert users == {"corepy/web/routes_static.py"}
 
 
+def test_rates_route_is_defined_only_in_web_growth_module():
+    users = {
+        _relative(path)
+        for path in _py_files(CORE)
+        for node in ast.walk(_tree(path))
+        if isinstance(node, ast.Constant) and node.value == "/api/rates"
+    }
+    assert users == {"corepy/web/routes_growth.py"}
+
+
 def test_web_models_are_only_fourteen_request_schemas():
     definitions = {}
     for path in _py_files(CORE / "web"):
