@@ -366,19 +366,26 @@ el("btnEconomy").addEventListener("click", async () => {
 el("btnAdvisor").addEventListener("click", async () => {
   const budget = parseFloat(el("budget").value) || 0;
   el("economy").innerHTML = `<div class="muted">считаю лучшие апгрейды под бюджет… до минуты</div>`;
+  el("summaryCards").innerHTML = "";
   const r = await api(`/api/advisor?budget=${encodeURIComponent(budget)}`);
   if (!r.ok) {
     el("economy").innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`;
     return;
   }
+  renderSummary(r.summary);
+
   const rows = (r.advice || []).map(a => {
     const medal = a.place === 1 ? "🥇" : a.place === 2 ? "🥈" : "🥉";
     const price = a.price || "цена неизвестна";
-    const link = a.url ? ` · <a href="${esc(a.url)}" target="_blank" style="color:var(--gold)">открыть поиск</a>` : "";
+    const eff = a.dps_per_divine != null ? `${a.dps_per_divine} %/Divine`
+      : (a.per_currency != null ? `${a.per_currency} %/ед (курс не задан)` : "эффективность недоступна");
+    const link = a.trade_url
+      ? ` · <a href="${esc(a.trade_url)}" target="_blank" style="color:var(--gold)">Найти на Trade</a>`
+      : ` · <span class="muted">Trade недоступен</span>`;
     return `<div class="row-item ${a.place === 1 ? "ok" : ""}">
       <div class="head"><span class="t">${medal} ${esc(a.slot)} · ${esc(a.mod)}</span>
-        <span class="val" style="color:var(--green)">+${a.dps.toFixed(1)}% урона</span></div>
-      <div class="d">${esc(price)} · эффективность ${a.per_currency} %/ед${link}</div>
+        <span class="val" style="color:var(--green)">+${(a.dps_gain ?? 0).toFixed(1)}% урона</span></div>
+      <div class="d">${esc(price)} · эффективность ${esc(eff)}${link}</div>
     </div>`;
   }).join("");
 
@@ -387,6 +394,24 @@ el("btnAdvisor").addEventListener("click", async () => {
     el("economy").innerHTML += `<div class="muted" style="font-size:12px;margin-top:6px">${esc(r.note)}</div>`;
   }
 });
+
+function renderSummary(summary) {
+  const cards = [
+    ["🏆 ЛУЧШИЙ УРОН", "dps", v => `+${Number(v).toFixed(2)}%`],
+    ["💰 ЛУЧШАЯ ЦЕНА", "value", v => `${Number(v).toFixed(1)} %/Div`],
+    ["🛡 ЗАЩИТА", "defense", v => `+${Number(v).toFixed(2)}% EHP`],
+    ["⚖ БАЛАНС", "balanced", v => `${Number(v).toFixed(2)}`]
+  ];
+  el("summaryCards").innerHTML = cards.map(([title, key, fmt]) => {
+    const item = summary && summary[key];
+    if (!item || !item.available || item.value == null) {
+      return `<div class="sum-card empty"><div class="k">${title}</div><div class="v">Нет данных</div></div>`;
+    }
+    return `<div class="sum-card"><div class="k">${title}</div>
+      <div class="v" style="color:var(--gold)">${fmt(item.value)}</div>
+      <div class="s">${esc(item.slot || "")}</div></div>`;
+  }).join("");
+}
 el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
 el("btnTree").addEventListener("click", loadTree);
 

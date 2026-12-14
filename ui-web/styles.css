@@ -329,3 +329,20 @@ footer#statusbar {
 }
 .step-text { font-weight: 600; }
 .step-eff { color: var(--green); font-size: 12.5px; margin-top: 2px; }
+
+.sum-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.sum-card {
+  background: linear-gradient(180deg, var(--panel2), var(--panel));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 13px;
+}
+.sum-card .k { font-size: 10.5px; letter-spacing: 1.1px; color: var(--muted); }
+.sum-card .v { font-size: 20px; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.sum-card .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.sum-card.empty .v { color: var(--muted); font-size: 14px; }

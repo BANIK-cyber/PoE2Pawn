@@ -759,25 +759,31 @@ def get_economy():
             items.append({
                 "slot": c["slot"],
                 "mod": label,
+                "label": c["label"],
                 "dps": round(c["dps"], 2),
                 "ehp": round(c["ehp"], 2),
+                "dps_gain": c.get("dps_gain"),
+                "ehp_gain": c.get("ehp_gain"),
                 "price": price.get("text") if price else None,
-                "currency": price.get("currency") if price else None,
+                "currency": c.get("currency"),
+                "price_available": c.get("price_available", False),
+                "price_value": c.get("price_value"),
+                "price_divine": c.get("price_divine"),
+                "dps_per_divine": c.get("dps_per_divine"),
                 "per_currency": c.get("per_currency"),
                 "best": bool(c.get("best")),
                 "note": c.get("note"),
-                "median": c.get("median"),
-                "divine": round(c["divine"], 2) if c.get("divine") is not None else None,
-                "url": c.get("url"),
+                "price_source": c.get("price_source"),
+                "trade_url": c.get("trade_url"),
             })
-        items.sort(key=lambda x: (-(x["per_currency"] or 0), -x["dps"]))
+        items.sort(key=lambda x: (-(x["dps_per_divine"] or 0), -x["dps"]))
         return {"ok": True, "items": items, "divineRate": economymod.divine_rate()}
 
     return _cached("economy", compute)
 
 
 @app.get("/api/advisor")
-def get_advisor(budget: float | None = None, currency: str = "divine"):
+def get_advisor(budget: float | None = None, currency: str = "divine", mode: str = "value"):
     """Этап 3.3: тройка лучших апгрейдов в рамках бюджета."""
     def compute():
         b, xml, calc = _effective()
@@ -794,10 +800,10 @@ def get_advisor(budget: float | None = None, currency: str = "divine"):
         if not candidates:
             return {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
         economymod.price_candidates(candidates)
-        result = economymod.advisor(candidates, budget=budget, currency=currency)
-        return {"ok": True, **result, "budget": budget, "currency": currency}
+        result = economymod.advisor(candidates, budget=budget, currency=currency, mode=mode)
+        return {"ok": True, **result, "budget": budget, "currency": currency, "mode": mode}
 
-    return _cached(f"advisor|{budget}|{currency}", compute)
+    return _cached(f"advisor|{budget}|{currency}|{mode}", compute)
 
 
 @app.post("/api/is-item")

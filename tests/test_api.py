@@ -11,6 +11,7 @@ pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from corepy.main import app  # noqa: E402
+from corepy import main as mainmod  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -89,3 +90,17 @@ def test_currency_icon(client):
     r = client.get("/assets/currency/chaos.png")
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
+
+
+def test_dev_does_not_depend_on_trade(client, monkeypatch):
+    """Падение трейда не должно ломать расчёты развития."""
+    monkeypatch.setattr(mainmod.devmod, "measure", lambda *a, **k: [])
+
+    def boom(_query):
+        raise RuntimeError("trade is down")
+
+    monkeypatch.setattr(mainmod.trademod, "price_for_query", boom)
+    r = client.get("/api/dev")
+    body = r.json()
+    assert body["ok"] is True
+    assert body["rows"] == []
