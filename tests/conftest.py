@@ -12,6 +12,7 @@ import shutil
 import socket
 import sys
 import tempfile
+import threading
 import types
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -54,18 +55,27 @@ os.environ["PAWN_TMP"] = str(_PAWN_TMP)
 # Даже если на машине установлен PoB, тесты не должны его находить.
 os.environ["PAWN_POB"] = str(_SESSION_ROOT / "no-pob")
 
-import corepy.paths as paths  # noqa: E402
-import corepy.settings as settings  # noqa: E402
+from corepy.store import paths  # noqa: E402
 
 paths.BUNDLE = str(_BUNDLE)
 paths.WRITABLE = str(_WRITABLE)
+
+from corepy.store import config  # noqa: E402
 
 
 def _no_detected_pob():
     return None
 
 
-settings.detect_pob = _no_detected_pob
+# Настоящая функция поиска PoB — нужна тестам самого detect_pob.
+_REAL_DETECT_POB = config.detect_pob
+config.detect_pob = _no_detected_pob
+
+
+@pytest.fixture
+def real_detect_pob(monkeypatch):
+    """Возвращает настоящий detect_pob тестам, которым нужно проверить поиск PoB."""
+    monkeypatch.setattr(config, "detect_pob", _REAL_DETECT_POB)
 
 # Поддельный pob_calc: ставим в sys.modules до импорта corepy.pob/main.
 _POB_RESULT = json.loads((FIXTURES / "pob_result.json").read_text(encoding="utf-8-sig"))
@@ -74,7 +84,8 @@ _POB_RESULT = json.loads((FIXTURES / "pob_result.json").read_text(encoding="utf-
 def _make_fake_pob_calc():
     module = types.ModuleType("pob_calc")
     module.__file__ = "<tests/fake pob_calc>"
-    module.POB = str(_SESSION_ROOT / "no-pob")
+    module.POB = os.environ.get("PAWN_POB") or str(_SESSION_ROOT / "no-pob")
+    module._LUA_LOCK = threading.RLock()
     module.calls = []
 
     def _tmpdir():
@@ -187,23 +198,29 @@ def _hermetic_network(monkeypatch):
 
 
 def _reset_caches():
-    parser = sys.modules.get("corepy.parser")
+    parser = sys.modules.get("corepy.calc.parser")
     if parser is not None:
         parser._db_cache = None
-    trade = sys.modules.get("corepy.trade")
-    if trade is not None:
-        trade._stats = None
-        trade._prices = None
-        trade._prices_saved = None
-    dev = sys.modules.get("corepy.dev")
+    dev = sys.modules.get("corepy.calc.dev")
     if dev is not None:
         dev._gems = None
     main = sys.modules.get("corepy.main")
     if main is not None:
-        main._heavy_cache.clear()
-    pob = sys.modules.get("corepy.pob")
-    if pob is not None:
-        pob.cache_clear()
+        ctx = getattr(main, "ctx", None)
+        if ctx is not None:
+            ctx.cache.clear()
+    for name in ("corepy.trade", "corepy.market.trade"):
+        trade = sys.modules.get(name)
+        if trade is not None:
+            trade._stats = None
+            trade._prices = None
+            trade._prices_saved = None
+    for name in ("corepy.pob", "corepy.engine.pob"):
+        pob = sys.modules.get(name)
+        if pob is not None:
+            cache_clear = getattr(pob, "cache_clear", None)
+            if cache_clear is not None:
+                cache_clear()
 
 
 @pytest.fixture(autouse=True)

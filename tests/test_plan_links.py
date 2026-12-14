@@ -10,7 +10,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from corepy import trade  # noqa: E402
+from corepy.market import trade  # noqa: E402
 
 
 def decode_id(url):
@@ -53,7 +53,7 @@ def test_plan_items_get_trade_url():
 
 
 def test_plan_item_without_data_has_null_url_and_reason():
-    plan = trade.attach_plan_links(fake_plan())
+    plan = trade.attach_plan_links(fake_plan(), league="Test League")
     empty = plan[-1]
     assert empty["trade_url"] is None
     assert "недостаточно данных" in empty["trade_note"]
@@ -61,7 +61,7 @@ def test_plan_item_without_data_has_null_url_and_reason():
 
 def test_plan_item_without_known_stats_has_null_url(monkeypatch):
     monkeypatch.setattr(trade, "build_query", lambda row, status="any": None)
-    plan = trade.attach_plan_links(fake_plan())
+    plan = trade.attach_plan_links(fake_plan(), league="Test League")
     assert plan[0]["trade_url"] is None
     assert "справочник" in plan[0]["trade_note"]
 

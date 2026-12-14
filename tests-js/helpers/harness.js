@@ -3,8 +3,8 @@ import path from "node:path";
 import { JSDOM } from "jsdom";
 import { vi } from "vitest";
 
-// Тесты читают настоящие файлы UI, а не их копии: так будущее разделение
-// app.js на модули сразу проверяется этими характеристическими тестами.
+// Тесты читают настоящие файлы UI, а не их копии: так разделение app.js
+// на модули сразу проверяется этими характеристическими тестами.
 // npm.cmd test запускается из корня репозитория (см. package.json).
 const ROOT = process.cwd();
 const INDEX_HTML = fs.readFileSync(path.join(ROOT, "ui-web", "index.html"), "utf8");
@@ -68,17 +68,19 @@ function installDialogPolyfill(window) {
 }
 
 /**
- * Поднимает страницу из ui-web/index.html в jsdom и выполняет настоящий app.js.
+ * Поднимает страницу из ui-web/index.html (или переданный html) в jsdom.
  *
  * location/navigator/fetch/alert подменены целиком: тесты не должны открывать
  * реальные окна, читать буфер обмена, перезагружать страницу или ходить в сеть.
- * Таймеры — фейковые, их включает setup.js.
+ * Таймеры — фейковые, их включает setup.js. app.js здесь не исполняется:
+ * модульные тесты сами импортируют нужный ui-web/js/*.js.
  */
-export async function createApp({
+export function createPage({
   search = "",
   hash = "",
   handlers = {},
   clipboard = null,
+  html = INDEX_HTML,
 } = {}) {
   const responses = { ...STARTUP_RESPONSES, ...handlers };
   const requests = [];
@@ -108,7 +110,7 @@ export async function createApp({
     }
   }
 
-  const dom = new JSDOM(INDEX_HTML, { url: "http://localhost/" });
+  const dom = new JSDOM(html, { url: "http://localhost/" });
   installDialogPolyfill(dom.window);
 
   let currentHash = hash && !hash.startsWith("#") ? `#${hash}` : hash;
@@ -139,11 +141,7 @@ export async function createApp({
   vi.stubGlobal("fetch", fetch);
   vi.stubGlobal("alert", alert);
 
-  // Каждый тест выполняет app.js заново, как новая загрузка страницы.
-  vi.resetModules();
-  await import("../../ui-web/app.js");
-
-  const app = {
+  const page = {
     dom,
     window: dom.window,
     document: dom.window.document,
@@ -154,24 +152,42 @@ export async function createApp({
     requests,
     unexpected,
   };
-  apps.push(app);
-  await flushPromises();
+  apps.push(page);
 
   // Удобные короткие обращения к DOM/событиям страницы.
-  app.byId = (id) => app.document.getElementById(id);
-  app.click = async (target) => {
-    const element = typeof target === "string" ? app.byId(target) : target;
+  page.byId = (id) => page.document.getElementById(id);
+  page.click = async (target) => {
+    const element = typeof target === "string" ? page.byId(target) : target;
     if (!element) throw new Error(`Нет элемента для клика: ${target}`);
     element.click();
     await flushPromises();
   };
-  app.advance = async (milliseconds) => {
+  page.advance = async (milliseconds) => {
     await vi.advanceTimersByTimeAsync(milliseconds);
   };
-  app.dispatch = async (element, type) => {
-    element.dispatchEvent(new app.window.Event(type, { bubbles: true }));
+  page.dispatch = async (element, type) => {
+    element.dispatchEvent(new page.window.Event(type, { bubbles: true }));
     await flushPromises();
   };
+  return page;
+}
+
+/**
+ * Поднимает страницу из ui-web/index.html в jsdom и выполняет настоящий app.js.
+ *
+ * После импорта модулей берёт тот же экземпляр состояния из js/state.js и
+ * кладёт его в app.state — тесты работают с состоянием, а не с window.__*.
+ */
+export async function createApp(options = {}) {
+  const app = createPage(options);
+
+  // Каждый тест выполняет app.js заново, как новая загрузка страницы.
+  vi.resetModules();
+  await import("../../ui-web/app.js");
+  const { state } = await import("../../ui-web/js/state.js");
+  app.state = state;
+
+  await flushPromises();
   return app;
 }
 

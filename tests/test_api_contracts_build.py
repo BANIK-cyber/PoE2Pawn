@@ -12,9 +12,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
-from corepy import applied as appliedmod
-from corepy import applog, paths
-from corepy import history as historymod
+from corepy.calc import advice as advicemod
+from corepy.calc import combat as combatmod
+from corepy.calc import dev as devmod
+from corepy.calc import itemcompare, parser
+from corepy.engine import pob as pobmod
+from corepy.market import trade as trademod
+from corepy.store import applied as appliedmod
+from corepy.store import applog, config, paths
+from corepy.store import history as historymod
 
 RING = """Rarity: RARE
 Test Ring
@@ -53,7 +59,7 @@ def client():
 @pytest.fixture
 def no_build(monkeypatch):
     """Имитирует отсутствие выбранного билда в конфиге."""
-    monkeypatch.setattr(mainmod, "_build_path", lambda: None)
+    monkeypatch.setattr(mainmod.ctx.session, "current_path", lambda: None)
 
 
 def _state_paths():
@@ -103,7 +109,7 @@ def _save_applied(entries):
 
 
 def _update_config(changes):
-    path = Path(paths.config_path())
+    path = Path(config.user_path())
     cfg = json.loads(path.read_text(encoding="utf-8-sig"))
     cfg.update(changes)
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -223,10 +229,10 @@ def test_plan_contract(client):
 
 
 def test_plan_survives_trade_link_error(client, monkeypatch):
-    def boom(_plan):
+    def boom(*_args, **_kwargs):
         raise RuntimeError("ссылка упала")
 
-    monkeypatch.setattr(mainmod.trademod, "attach_plan_links", boom)
+    monkeypatch.setattr(trademod, "attach_plan_links", boom)
 
     response = client.get("/api/plan")
 
@@ -240,7 +246,7 @@ def test_plan_survives_trade_link_error(client, monkeypatch):
 
 
 def test_plan_without_known_stats_has_null_trade_url_and_note(client, monkeypatch):
-    monkeypatch.setattr(mainmod.trademod, "build_query", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(trademod, "build_query", lambda *_args, **_kwargs: None)
 
     response = client.get("/api/plan")
 
@@ -255,7 +261,7 @@ def test_plan_without_known_stats_has_null_trade_url_and_note(client, monkeypatc
 
 def test_plan_without_trade_data_has_null_trade_url_and_note(client, monkeypatch):
     monkeypatch.setattr(
-        mainmod.advicemod,
+        advicemod,
         "purchase_plan",
         lambda *_args, **_kwargs: [
             {
@@ -279,6 +285,21 @@ def test_plan_without_trade_data_has_null_trade_url_and_note(client, monkeypatch
     item = body["plan"][0]
     assert item["trade_url"] is None
     assert "недостаточно данных" in item["trade_note"]
+
+
+def test_plan_passes_league_from_config(client):
+    _update_config({"league": "Test League"})
+
+    response = client.get("/api/plan")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["plan"]
+    for item in body["plan"]:
+        assert item["trade_url"].startswith(
+            "https://www.pathofexile.com/trade2/search/poe2/Test%20League/"
+        )
 
 
 def test_analyze_contract(client):
@@ -306,7 +327,7 @@ def test_analyze_passes_trigger_config(client, monkeypatch):
         calls.append(cfg)
         return {"survival": [], "damage": []}
 
-    monkeypatch.setattr(mainmod.combatmod, "build_analysis", fake_analysis)
+    monkeypatch.setattr(combatmod, "build_analysis", fake_analysis)
 
     response = client.get("/api/analyze")
 
@@ -321,7 +342,7 @@ def test_analyze_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.get("/api/analyze")
 
@@ -341,7 +362,7 @@ def test_moves_contract(client, monkeypatch):
         {"kind": "support", "label": "H", "dps": 5.0},
         {"kind": "gem", "label": "I", "dps": 1.0},
     ]
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: rows)
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: rows)
 
     response = client.get("/api/moves")
 
@@ -367,9 +388,9 @@ def test_moves_contract(client, monkeypatch):
 
 
 def test_moves_defense_limited_to_four_plan_items(client, monkeypatch):
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
-        mainmod.advicemod,
+        advicemod,
         "purchase_plan",
         lambda *_args, **_kwargs: [
             {
@@ -396,9 +417,9 @@ def test_moves_defense_limited_to_four_plan_items(client, monkeypatch):
 
 
 def test_moves_without_improvements_adds_note(client, monkeypatch):
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *_args, **_kwargs: [])
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
     monkeypatch.setattr(
-        mainmod.advicemod, "purchase_plan", lambda *_args, **_kwargs: []
+        advicemod, "purchase_plan", lambda *_args, **_kwargs: []
     )
 
     response = client.get("/api/moves")
@@ -415,7 +436,7 @@ def test_moves_reports_measure_failure_in_notes(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("замер упал")
 
-    monkeypatch.setattr(mainmod.devmod, "measure", boom)
+    monkeypatch.setattr(devmod, "measure", boom)
 
     response = client.get("/api/moves")
 
@@ -434,7 +455,7 @@ def test_moves_cached_per_build(client, monkeypatch):
         calls.append(1)
         return [{"kind": "mod", "label": "X", "dps": 3.0}]
 
-    monkeypatch.setattr(mainmod.devmod, "measure", fake_measure)
+    monkeypatch.setattr(devmod, "measure", fake_measure)
 
     first = client.get("/api/moves")
     second = client.get("/api/moves")
@@ -450,7 +471,7 @@ def test_moves_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.get("/api/moves")
 
@@ -529,15 +550,15 @@ def test_is_item_contract(client, text, is_item, is_russian):
 
 def test_is_item_does_not_change_state(client):
     before = _state_snapshot()
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
-    cache_before = dict(mainmod._heavy_cache)
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
+    cache_before = mainmod.ctx.cache.peek(("sentinel",))
 
     for text in (RING, "просто текст"):
         response = client.post("/api/is-item", json={"text": text})
         assert response.status_code == 200
 
     assert _state_snapshot() == before
-    assert mainmod._heavy_cache == cache_before
+    assert mainmod.ctx.cache.peek(("sentinel",)) == cache_before
 
 
 def test_compare_items_contract(client):
@@ -577,7 +598,7 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
         base_calls.append(path)
         return base_calc
 
-    def fake_compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
+    def fake_compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None, **_kwargs):
         compare_calls.append({
             "a": a_text,
             "b": b_text,
@@ -588,8 +609,8 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
         })
         return {"ok": True, "verdict": "b"}
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", fake_get_base)
-    monkeypatch.setattr(mainmod.itemcompare, "compare", fake_compare)
+    monkeypatch.setattr(pobmod, "get_base", fake_get_base)
+    monkeypatch.setattr(itemcompare, "compare", fake_compare)
 
     response = client.post(
         "/api/compare-items",
@@ -598,7 +619,7 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "verdict": "b"}
-    assert base_calls == [str(Path(mainmod._load_build()["path"]))]
+    assert base_calls == [str(Path(mainmod.ctx.session.load_build()["path"]))]
     call = compare_calls[0]
     assert call["a"] == RING
     assert call["b"] == BETTER_RING
@@ -606,6 +627,39 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
     assert call["base_calc"] is base_calc
     assert "PathOfBuilding" in call["xml"]
     assert call["slot"] == "Ring 1"
+
+
+def test_compare_items_passes_calc_fn_without_groups(client, monkeypatch):
+    _save_applied([{"slot": "Ring 2", "item": RING, "name": "Test Ring"}])
+    calc_calls = []
+    equip_calls = []
+
+    def fake_calc(xml_text, want_groups=True):
+        calc_calls.append((xml_text, want_groups))
+        return {"dps": 100.0, "dot": 0.0, "ehp": 2000.0}
+
+    def fail_get_base(*_args, **_kwargs):
+        raise AssertionError("базовый расчёт уже есть, get_base не нужен")
+
+    def fake_equip(xml_text, item_text, slot_name):
+        equip_calls.append((xml_text, item_text, slot_name))
+        return f"{xml_text}<!-- {item_text.splitlines()[1]} -->"
+
+    monkeypatch.setattr(pobmod, "calc_xml", fake_calc)
+    monkeypatch.setattr(pobmod, "equip", fake_equip)
+    monkeypatch.setattr(pobmod, "get_base", fail_get_base)
+
+    response = client.post(
+        "/api/compare-items",
+        json={"a": RING, "b": BETTER_RING, "slot": "Ring 1"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["pob"]["slot"] == "Ring 1"
+    assert [want_groups for _xml, want_groups in calc_calls] == [True, False, False]
+    assert [slot for _xml, _item, slot in equip_calls] == ["Ring 2", "Ring 1", "Ring 1"]
 
 
 def test_compare_items_unknown_item_error(client):
@@ -619,7 +673,7 @@ def test_compare_items_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.post(
         "/api/compare-items", json={"a": RING, "b": BETTER_RING}
@@ -666,7 +720,7 @@ def test_import_by_path(client, frozen_build_path):
         "ascendancy": "Blood Mage",
         "level": 84,
     }
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == body["path"]
     items = client.get("/api/history").json()["items"]
     assert items[0]["path"] == body["path"]
@@ -686,7 +740,7 @@ def test_import_by_code(client, frozen_build_path):
     copied = Path(body["path"])
     assert copied.exists()
     assert copied.read_text(encoding="utf-8") == xml_text
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == body["path"]
 
 
@@ -726,7 +780,7 @@ def test_history_limited_to_12(client, frozen_build_path, tmp_path):
     assert all("80 ур." not in item["title"] for item in items)
 
 
-def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
+def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path, monkeypatch):
     path = tmp_path / "switched.xml"
     path.write_text(
         frozen_build_path.read_text(encoding="utf-8-sig").replace(
@@ -734,7 +788,8 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
         ),
         encoding="utf-8",
     )
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    cleared = []
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/switch", json={"path": str(path)})
 
@@ -744,8 +799,8 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
         "title": "Witch · Blood Mage · 90 ур.",
         "path": str(path),
     }
-    assert mainmod.pobmod._cache == {}
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    assert cleared == ["cache"]
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == str(path)
     items = client.get("/api/history").json()["items"]
     assert items[0]["path"] == str(path)
@@ -767,16 +822,17 @@ def test_switch_invalid_path_or_xml(client, tmp_path):
     }
 
 
-def test_reload_contract_and_cache_reset(client):
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+def test_reload_contract_and_cache_reset(client, monkeypatch):
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
+    cleared = []
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/reload")
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "title": "Witch · Blood Mage · 84 ур."}
-    assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
+    assert cleared == ["cache"]
 
 
 @pytest.mark.usefixtures("no_build")
@@ -788,7 +844,7 @@ def test_reload_without_build_error(client):
 
 
 def test_apply_contract_and_cache_reset(client):
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
 
     response = client.post("/api/apply", json={"text": HELM})
 
@@ -799,7 +855,7 @@ def test_apply_contract_and_cache_reset(client):
         "name": "Test Helm",
         "count": 1,
     }
-    assert mainmod._heavy_cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
     stored = json.loads(
         Path(paths.data_write("applied.json")).read_text(encoding="utf-8")
     )
@@ -843,11 +899,12 @@ def test_applied_lists_entries(client):
     ]
 
 
-def test_unapply_removes_entry_by_slot_and_clears_caches(client):
+def test_unapply_removes_entry_by_slot_and_clears_caches(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
+    cleared = []
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={"slot": "Ring 2"})
 
@@ -857,23 +914,24 @@ def test_unapply_removes_entry_by_slot_and_clears_caches(client):
         "count": 1,
         "items": [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}],
     }
-    assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
+    assert cleared == ["cache"]
     assert appliedmod.load() == [{"slot": "Helmet", "item": HELM, "name": "Test Helm"}]
 
 
-def test_unapply_without_slot_removes_all(client):
+def test_unapply_without_slot_removes_all(client, monkeypatch):
     appliedmod.add("Helmet", HELM, "Test Helm")
     appliedmod.add("Ring 2", RING, "Test Ring")
-    mainmod._heavy_cache["sentinel"] = {"ok": True}
-    mainmod.pobmod._cache["sentinel"] = {"dps": 1.0}
+    mainmod.ctx.cache.get_or_compute(("sentinel",), lambda: {"ok": True})
+    cleared = []
+    monkeypatch.setattr(pobmod, "cache_clear", lambda: cleared.append("cache"))
 
     response = client.post("/api/unapply", json={})
 
     assert response.status_code == 200
     assert response.json() == {"ok": True, "count": 0, "items": []}
-    assert mainmod._heavy_cache == {}
-    assert mainmod.pobmod._cache == {}
+    assert mainmod.ctx.cache.peek(("sentinel",)) is None
+    assert cleared == ["cache"]
     assert appliedmod.load() == []
 
 
@@ -881,7 +939,7 @@ def test_unhandled_exception_returns_500_and_logs(client, monkeypatch):
     def boom(_text):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(mainmod.parser, "is_item_text", boom)
+    monkeypatch.setattr(parser, "is_item_text", boom)
 
     response = client.post("/api/is-item", json={"text": RING})
 

@@ -13,15 +13,17 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from corepy import dev as devmod
-from corepy import economy as economymod
 from corepy import main as mainmod
-from corepy import paths
-from corepy import pob as pobmod
-from corepy import trade as trademod
+from corepy.calc import advice as advice_mod
+from corepy.calc import dev as devmod
+from corepy.calc import economy as economymod
+from corepy.engine import pob as pobmod
 from corepy.main import app
+from corepy.store import paths
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
+
+from corepy.market import trade as trademod  # noqa: E402
 
 BASE_CALC = {
     "dps": 10000.0, "dot": 0.0, "ehp": 5000.0, "life": 1500.0, "es": 500.0,
@@ -74,7 +76,7 @@ def _patch_measured_mods(monkeypatch, rows, prices, rate=100.0):
         return rows
 
     monkeypatch.setattr(devmod, "measure", fake_measure)
-    monkeypatch.setattr(economymod, "divine_rate", lambda: rate)
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: rate)
 
     def fake_price_candidates(candidates, *_args, **_kwargs):
         for cand in candidates:
@@ -92,6 +94,26 @@ def _patch_measured_mods(monkeypatch, rows, prices, rate=100.0):
 
     monkeypatch.setattr(economymod, "price_candidates", fake_price_candidates)
     return measure_calls
+
+
+def _patch_real_prices(monkeypatch, rows, price, rate=100.0):
+    """Подменяет замеры, курс и Trade, оставляя настоящий price_candidates."""
+    calls = []
+
+    def fake_measure(*_args, **_kwargs):
+        return rows
+
+    def fake_price(query, league=None):
+        calls.append((query, league))
+        return dict(price)
+
+    monkeypatch.setattr(devmod, "measure", fake_measure)
+    monkeypatch.setattr(trademod, "load_prices", dict)
+    monkeypatch.setattr(trademod, "save_prices", lambda: None)
+    monkeypatch.setattr(trademod, "build_query", lambda _row: '{"q":1}')
+    monkeypatch.setattr(trademod, "price_for_query", fake_price)
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: rate)
+    return calls
 
 
 def _price(text, median, currency="divine", url="https://example/price"):
@@ -158,7 +180,7 @@ def test_dev_is_cached_for_same_build(client, monkeypatch):
 def test_dev_cache_invalidates_when_build_changes(client, monkeypatch, tmp_path, build_xml):
     build_path = tmp_path / "build.xml"
     build_path.write_text(build_xml, encoding="utf-8")
-    monkeypatch.setattr(mainmod, "_build_path", lambda: str(build_path))
+    monkeypatch.setattr(mainmod.ctx.session, "current_path", lambda: str(build_path))
     calls = []
 
     def fake_measure(*_args, **_kwargs):
@@ -190,7 +212,7 @@ def test_tree_contract_and_cache(client, monkeypatch, build_xml):
         calls.append({"xml": xml_text, "depth": depth, "limit": limit, "pairs_top": pairs_top})
         return nodes
 
-    monkeypatch.setattr(pobmod.pob_calc, "calc_tree", fake_calc_tree)
+    monkeypatch.setattr(pobmod, "calc_tree", fake_calc_tree)
     first = client.get("/api/tree").json()
     second = client.get("/api/tree").json()
     assert first == {"ok": True, "nodes": nodes}
@@ -205,7 +227,7 @@ def test_tree_pob_error_is_ok_false(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("дерево не посчиталось")
 
-    monkeypatch.setattr(pobmod.pob_calc, "calc_tree", boom)
+    monkeypatch.setattr(pobmod, "calc_tree", boom)
     r = client.get("/api/tree")
     assert r.status_code == 200
     assert r.json() == {"ok": False, "error": "PoB: дерево не посчиталось"}
@@ -269,7 +291,36 @@ def test_economy_without_mods_returns_empty_items_and_note(client, monkeypatch):
     assert r.json() == {"ok": True, "items": [], "note": "нет модов на шмот для оценки"}
 
 
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+def test_economy_endpoints_without_build_return_error(client, monkeypatch, endpoint):
+    monkeypatch.setattr(mainmod.ctx.session, "load_effective", lambda: (None, None, None))
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: 0.0)
+    r = client.get(endpoint)
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "билд не загружен"}
+
+
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+def test_economy_endpoints_report_measure_error(client, monkeypatch, endpoint):
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: 0.0)
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("pob упал")
+
+    monkeypatch.setattr(devmod, "measure", boom)
+    r = client.get(endpoint)
+    assert r.status_code == 200
+    assert r.json() == {"ok": False, "error": "PoB: pob упал"}
+
+
 # ---------- /api/advisor ----------
+
+def test_advisor_without_mods_returns_empty_advice_and_note(client, monkeypatch):
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
+    r = client.get("/api/advisor")
+    assert r.status_code == 200
+    assert r.json() == {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
+
 
 @pytest.mark.parametrize(("mode", "expected_mode"), [
     (None, "value"),
@@ -347,13 +398,45 @@ def test_advisor_cached_by_parameters(client, monkeypatch):
     assert len(measure_calls) == 2, "другой режим — другой ключ кэша"
 
 
+@pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
+@pytest.mark.parametrize(("league", "expected_league"), [
+    ("Test League", "Test League"),
+    (None, None),
+], ids=["configured-league", "default-league"])
+def test_real_price_candidates_receives_league_and_rate(
+    client, monkeypatch, tmp_path, endpoint, league, expected_league
+):
+    """Лига из config.json и курс доходят до Trade при настоящем price_candidates."""
+    rows = [_mod_row("A", 10.0)]
+    price = _price("400 chaos", 400.0, currency="chaos", url="https://example/a")
+    calls = _patch_real_prices(monkeypatch, rows, price, rate=100.0)
+    (tmp_path / "config.json").write_text(json.dumps({"league": league}), encoding="utf-8")
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+
+    response = client.get(endpoint)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert len(calls) == 1
+    if expected_league is None:
+        expected_league = trademod.DEFAULT_LEAGUE
+    assert calls[0][1] == expected_league
+    rate_key = "divineRate" if endpoint == "/api/economy" else "rate"
+    assert body[rate_key] == 100.0
+    items = body["items"] if endpoint == "/api/economy" else body["advice"]
+    assert len(items) == 1
+    assert items[0]["price_divine"] == 4.0
+    assert items[0]["dps_per_divine"] == 2.5
+
+
 # ---------- /api/steps ----------
 
 def test_steps_contract_and_cache(client, monkeypatch):
     support_calls = []
     calc_calls = []
 
-    def fake_measure_supports(_build, _base, _xml_text, _workers=4):
+    def fake_measure_supports(*_args, **_kwargs):
         support_calls.append(1)
         return [
             {"pos": 0, "old": "OldA", "new": "A", "dps": 50.0},
@@ -417,9 +500,9 @@ def test_doctor_fast_mode_does_not_recompute_sources(client, monkeypatch):
         called.append(1)
         raise AssertionError("источник не должен вызываться в быстром режиме")
 
-    monkeypatch.setattr(mainmod, "get_dev", boom)
-    monkeypatch.setattr(mainmod, "get_tree", boom)
-    monkeypatch.setattr(mainmod, "get_advisor", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", boom)
     r = client.get("/api/doctor")
     assert r.status_code == 200
     body = r.json()
@@ -458,9 +541,9 @@ def test_doctor_deep_recomputes_sources_and_orders_actions(client, monkeypatch):
             "trade_url": "https://example/item",
         }]}
 
-    monkeypatch.setattr(mainmod, "get_dev", fake_dev)
-    monkeypatch.setattr(mainmod, "get_tree", fake_tree)
-    monkeypatch.setattr(mainmod, "get_advisor", fake_advisor)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", fake_dev)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", fake_tree)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", fake_advisor)
     r = client.get("/api/doctor", params={"deep": 1, "budget": 2.5})
     assert r.status_code == 200
     body = r.json()
@@ -489,10 +572,10 @@ def test_doctor_score_formula_and_caps(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise AssertionError("быстрый режим не должен пересчитывать источники")
 
-    monkeypatch.setattr(mainmod.advicemod, "build_advice", lambda _build: advice)
-    monkeypatch.setattr(mainmod, "get_dev", boom)
-    monkeypatch.setattr(mainmod, "get_tree", boom)
-    monkeypatch.setattr(mainmod, "get_advisor", boom)
+    monkeypatch.setattr(advice_mod, "build_advice", lambda _build: advice)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", boom)
     r = client.get("/api/doctor", params={"deep": 0})
     assert r.status_code == 200
     body = r.json()
@@ -522,7 +605,7 @@ def test_doctor_score_formula_and_caps(client, monkeypatch):
     (_problems("high", "high", "high", "high", "mid", "low", "low"), 54, "red"),
 ], ids=["green", "amber", "red"])
 def test_doctor_color_thresholds(client, monkeypatch, problems, expected_score, expected_color):
-    monkeypatch.setattr(mainmod.advicemod, "build_advice", lambda _build: _advice(problems))
+    monkeypatch.setattr(advice_mod, "build_advice", lambda _build: _advice(problems))
     r = client.get("/api/doctor", params={"deep": 0})
     assert r.status_code == 200
     body = r.json()
@@ -537,9 +620,11 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
     price = {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
     calls = []
+    leagues = []
 
-    def fake_price(query):
+    def fake_price(query, league=None):
         calls.append(query)
+        leagues.append(league)
         return dict(price)
 
     monkeypatch.setattr(trademod, "price_for_query", fake_price)
@@ -551,6 +636,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     assert first.status_code == 200
     assert first.json() == {"ok": True, "prices": {"ring-life": price}}
     assert len(calls) == 1
+    assert leagues == [trademod.DEFAULT_LEAGUE]
 
     cache_path = Path(paths.WRITABLE) / "data" / "prices.json"
     assert cache_path.is_file()
@@ -562,7 +648,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     trademod._prices = None
     trademod._prices_saved = None
 
-    def forbidden(_query):
+    def forbidden(_query, **_kwargs):
         raise AssertionError("цену должны взять из кэша")
 
     monkeypatch.setattr(trademod, "price_for_query", forbidden)
@@ -574,7 +660,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
 def test_prices_row_error_does_not_break_other_rows(client, monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
 
-    def fake_price(query):
+    def fake_price(query, **_kwargs):
         if "explicit.stat_3372524247" in query:
             raise RuntimeError("трейд лёг")
         return {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
@@ -596,6 +682,50 @@ def test_prices_row_error_does_not_break_other_rows(client, monkeypatch, tmp_pat
     assert body["prices"]["good"] == {
         "text": "1 divine", "amount": "1", "currency": "divine", "count": 1,
     }
+
+
+def test_prices_passes_league_from_config(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+    (tmp_path / "config.json").write_text(
+        json.dumps({"league": "Test League"}), encoding="utf-8"
+    )
+    calls = []
+    price = {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
+
+    def fake_price(query, league=None):
+        calls.append((query, league))
+        return dict(price)
+
+    monkeypatch.setattr(trademod, "price_for_query", fake_price)
+    payload = {"rows": [{
+        "key": "ring-life", "cat": "accessory.ring",
+        "stats": [{"text": "# to maximum Life", "min": 50}],
+    }]}
+
+    response = client.post("/api/prices", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "prices": {"ring-life": price}}
+    assert len(calls) == 1
+    assert calls[0][1] == "Test League"
+
+
+def test_prices_without_known_stats_skips_row(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("для неизвестного стата Trade не вызывается")
+
+    monkeypatch.setattr(trademod, "price_for_query", forbidden)
+    payload = {"rows": [{
+        "key": "unknown", "cat": "accessory.ring",
+        "stats": [{"text": "#% to Unknown Modifier", "min": 10}],
+    }]}
+
+    response = client.post("/api/prices", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "prices": {}}
 
 
 # ---------- /api/whatif ----------
@@ -789,7 +919,7 @@ def test_compare_errors_without_my_or_ref_xml(client, monkeypatch, build_xml):
     assert no_ref.status_code == 200
     assert no_ref.json() == {"ok": False, "error": "нужен ref_xml или ref_code"}
 
-    monkeypatch.setattr(mainmod, "_effective", lambda: (None, None, None))
+    monkeypatch.setattr(mainmod.ctx.session, "load_effective", lambda: (None, None, None))
     no_my = client.post("/api/compare", json={"ref_xml": build_xml})
     assert no_my.status_code == 200
     assert no_my.json() == {"ok": False, "error": "нет моего XML"}
@@ -833,7 +963,7 @@ def test_ref_errors_without_build_or_valid_source(client, monkeypatch, tmp_path)
     assert missing_path.status_code == 200
     assert missing_path.json() == {"ok": False, "error": "не разобрал код или путь"}
 
-    monkeypatch.setattr(mainmod, "_load_build", lambda: None)
+    monkeypatch.setattr(mainmod.ctx.session, "load_build", lambda: None)
     no_build = client.post("/api/ref", json={"path": str(tmp_path / "missing.xml")})
     assert no_build.status_code == 200
     assert no_build.json() == {"ok": False, "error": "текущий билд не загружен"}

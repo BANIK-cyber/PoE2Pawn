@@ -3,18 +3,27 @@
 Ожидаемые коды и формы — baseline этапа 1: тесты зелёные на текущем коде
 и закрепляют HTTP-контракт перед его переносом.
 """
+import inspect
 import json
 import os
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
-from corepy import paths
+from corepy.calc import baserebuild, parser
+from corepy.calc import dev as devmod
+from corepy.engine import pob as pobmod
 from corepy.main import app
+from corepy.store import applog, paths
+from corepy.store import config as settingsmod
+from corepy.store import datasets as datasetsmod
+
+ROOT = Path(__file__).resolve().parents[1]
 
 # Служебные маршруты FastAPI не входят в реестр проекта.
 SERVICE_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
@@ -59,13 +68,52 @@ EXPECTED_ROUTES = {
     ("GET", "/app.js"),
     ("GET", "/styles.css"),
     ("GET", "/assets/currency/{name}"),
+    ("GET", "/js/{name}.js"),
 }
+
+JS_MODULE_NAMES = (
+    "api",
+    "ui",
+    "state",
+    "browser",
+    "tabs",
+    "build",
+    "analysis",
+    "dev",
+    "plan",
+    "prices",
+    "ref",
+    "compare",
+    "item",
+    "dialogs",
+    "overlay",
+    "demo",
+)
+
+
+def _iter_routes(routes):
+    """Разворачивает вложенные роутеры, в том числе ``_IncludedRouter`` FastAPI."""
+    for route in routes:
+        nested = getattr(route, "routes", None)
+        if nested is not None and not getattr(route, "methods", None):
+            yield from _iter_routes(nested)
+            continue
+        original_router = getattr(route, "original_router", None)
+        if original_router is not None:
+            yield from _iter_routes(getattr(original_router, "routes", ()))
+            continue
+        effective_candidates = getattr(route, "effective_candidates", None)
+        if callable(effective_candidates):
+            for candidate in effective_candidates():
+                yield candidate.original_route
+            continue
+        yield route
 
 
 def _project_routes():
     """Собирает пары «метод + путь» маршрутов проекта без служебных FastAPI."""
     routes = set()
-    for route in app.routes:
+    for route in _iter_routes(app.routes):
         path = getattr(route, "path", None)
         if path is None or path in SERVICE_ROUTES:
             continue
@@ -108,10 +156,9 @@ def isolated_writable(tmp_path, monkeypatch):
 def test_route_registry_has_exactly_baseline_routes():
     actual = _project_routes()
     assert actual == EXPECTED_ROUTES
-    assert len(actual) == 39
+    assert len(actual) == 40
     route_paths = {path for _method, path in actual}
     assert "/api/rates" not in route_paths
-    assert not any(path.startswith("/js/") for path in route_paths)
 
 
 def test_status_contract(client):
@@ -155,6 +202,25 @@ def test_settings_post_saves_user_config(client, isolated_writable):
     got = client.get("/api/settings").json()
     assert got["league"] == "Новая лига"
     assert got["divineRate"] == 12.5
+
+
+def test_settings_reports_pob_error_when_engine_unavailable(client, monkeypatch):
+    monkeypatch.setattr(pobmod, "available", lambda: False)
+    monkeypatch.setattr(
+        pobmod,
+        "engine",
+        SimpleNamespace(
+            error="Path of Building не найден", available=lambda: False
+        ),
+    )
+
+    r = client.get("/api/settings")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body["ok"] is True
+    assert body["pobAvailable"] is False
+    assert body["pobError"] == "Path of Building не найден"
 
 
 def test_settings_post_reports_restart_when_pob_path_changes(client, isolated_writable, tmp_path):
@@ -261,52 +327,277 @@ def test_debug_pob_reports_pob_dir_and_lua_error_on_fake_engine(client):
 
 
 def test_debug_pob_returns_lua_types_when_engine_answers(client, monkeypatch):
-    def fake_lua_global(_pc, _name):
-        return "function/table/function"
+    expected = {
+        "pob_dir": "/fake/PathOfBuilding",
+        "cwd": os.getcwd(),
+        "lua_types": "function/table/function",
+    }
 
-    monkeypatch.setattr(mainmod, "_lua_global", fake_lua_global)
+    monkeypatch.setattr(pobmod, "diagnostics", lambda: dict(expected))
     r = client.get("/api/debug-pob")
     assert r.status_code == 200
-    body = r.json()
-    assert body["lua_types"] == "function/table/function"
+    assert r.json() == expected
+    assert not hasattr(mainmod, "_lua_global")
+    assert "pob_calc" not in inspect.getsource(mainmod)
+
+
+def _plant_rebuild_data_files(writable):
+    """Кладёт данные-сентинелы, чтобы проверить, что ошибка их не тронула."""
+    data = writable / "data"
+    data.mkdir()
+    bases = data / "bases.json"
+    gems = data / "gems.json"
+    bases.write_text('{"sentinel": "bases"}', encoding="utf-8")
+    gems.write_text('{"sentinel": "gems"}', encoding="utf-8")
+    return bases, gems
 
 
 def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):
     calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {
+        "Iron Ring": {
+            "slot": "Ring",
+            "armour": 10,
+            "evasion": 20,
+            "es": 30,
+            "reqLevel": 12,
+        }
+    }
+    gems = {
+        "Fireball": {
+            "kind": "skill",
+            "gemId": "Metadata/Items/Gems/SkillGemFireball",
+            "skillId": "Fireball",
+            "variant": "",
+            "tags": ["spell", "fire"],
+        }
+    }
 
-    def fake_rebuild_all():
-        calls.append("called")
-        return {"bases": 3, "gems": 5}
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        return 3
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        return 5
 
     def fake_subprocess_run(*_args, **_kwargs):
-        raise AssertionError("настоящий gen-gems.py не должен запускаться")
+        raise AssertionError("subprocess не должен запускаться при пересборке")
 
-    monkeypatch.setattr(mainmod.baserebuild, "rebuild_all", fake_rebuild_all)
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
     monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
-    mainmod.parser._db_cache = {"stale": True}
-    mainmod.devmod._gems = {"stale": True}
+    parser._db_cache = {"stale": True}
+    devmod._gems = {"stale": True}
+    calls.clear()
 
     r = client.post("/api/rebuild")
+
     assert r.status_code == 200
-    body = r.json()
-    assert body["ok"] is True
-    assert body["bases"] == 3
-    assert body["gems"] == 5
-    assert calls == ["called"]
-    assert mainmod.parser._db_cache is None
-    assert mainmod.devmod._gems is None
+    assert r.json() == {"ok": True, "bases": 3, "gems": 5}
+    names = [call[0] for call in calls]
+    assert names.count("configured_path") == 1
+    assert names.count("parse_bases") == 1
+    assert names.count("gems") == 1
+    assert names.count("write_bases") == 1
+    assert names.count("write_gems") == 1
+    assert names.index("configured_path") < names.index("parse_bases")
+    assert names.index("parse_bases") < names.index("write_bases")
+    assert names.index("parse_bases") < names.index("write_gems")
+    assert names.index("gems") < names.index("write_bases")
+    assert names.index("gems") < names.index("write_gems")
+    assert ("parse_bases", pob_dir) in calls
+    assert ("write_bases", bases) in calls
+    assert ("write_gems", gems) in calls
+    assert parser._db_cache is None
+    assert devmod._gems is None
 
 
-def test_rebuild_returns_data_error_in_json(client, monkeypatch):
-    def fake_rebuild_all():
-        raise RuntimeError("нет папки баз PoB")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "configured_path_none",
+        "configured_path_empty",
+        "configured_path_raises",
+        "parse_bases",
+        "gems",
+    ],
+)
+def test_rebuild_returns_data_error_in_json(client, monkeypatch, isolated_writable, failure):
+    calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {"Iron Ring": {"slot": "Ring", "armour": 10, "evasion": 20, "es": 30, "reqLevel": 12}}
+    gems = {"Fireball": {"kind": "skill"}}
+    bases_file, gems_file = _plant_rebuild_data_files(isolated_writable)
+    bases_before = bases_file.read_text(encoding="utf-8")
+    gems_before = gems_file.read_text(encoding="utf-8")
 
-    monkeypatch.setattr(mainmod.baserebuild, "rebuild_all", fake_rebuild_all)
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        if failure == "configured_path_none":
+            return None
+        if failure == "configured_path_empty":
+            return ""
+        if failure == "configured_path_raises":
+            raise RuntimeError("путь PoB недоступен")
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        if failure == "parse_bases":
+            raise FileNotFoundError(f"нет папки баз PoB: {path}/Data/Bases")
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        if failure == "gems":
+            raise RuntimeError("Lua не отдал справочник камней")
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        return len(rows)
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        return len(rows)
+
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
+    parser_sentinel = {"stale": "parser"}
+    dev_sentinel = {"stale": "dev"}
+    parser._db_cache = parser_sentinel
+    devmod._gems = dev_sentinel
+    calls.clear()
+
     r = client.post("/api/rebuild")
+
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is False
-    assert body["error"] == "нет папки баз PoB"
+    assert isinstance(body["error"], str)
+    assert body["error"]
+    assert set(body) == {"ok", "error", "code"}
+    if failure in ("configured_path_none", "configured_path_empty"):
+        assert body["code"] == "pob_not_found"
+        assert body["error"] == "Path of Building не найден: проверьте путь в настройках"
+    elif failure == "configured_path_raises":
+        assert body["code"] == "pob_not_found"
+        assert body["error"] == "путь PoB недоступен"
+    elif failure == "parse_bases":
+        assert body["code"] == "bases_missing"
+        assert body["error"] == f"нет папки баз PoB: {pob_dir}/Data/Bases"
+    elif failure == "gems":
+        assert body["code"] == "lua_failed"
+        assert body["error"] == "Lua не отдал справочник камней"
+    names = [call[0] for call in calls]
+    assert "write_bases" not in names
+    assert "write_gems" not in names
+    if failure in ("configured_path_none", "configured_path_empty", "configured_path_raises"):
+        assert "parse_bases" not in names
+        assert "gems" not in names
+    assert parser._db_cache is parser_sentinel
+    assert devmod._gems is dev_sentinel
+    assert bases_file.read_text(encoding="utf-8") == bases_before
+    assert gems_file.read_text(encoding="utf-8") == gems_before
+
+
+@pytest.mark.parametrize("failing_write", ["write_bases", "write_gems"])
+def test_rebuild_returns_error_and_keeps_caches_when_write_fails(
+    client, monkeypatch, isolated_writable, failing_write
+):
+    calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {"Iron Ring": {"slot": "Ring", "armour": 10, "evasion": 20, "es": 30, "reqLevel": 12}}
+    gems = {"Fireball": {"kind": "skill"}}
+    bases_file, gems_file = _plant_rebuild_data_files(isolated_writable)
+    bases_before = bases_file.read_text(encoding="utf-8")
+    gems_before = gems_file.read_text(encoding="utf-8")
+
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        if failing_write == "write_bases":
+            raise OSError("не удалось записать bases.json")
+        return 3
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        if failing_write == "write_gems":
+            raise OSError("не удалось записать gems.json")
+        return 5
+
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
+    parser_sentinel = {"stale": "parser"}
+    dev_sentinel = {"stale": "dev"}
+    parser._db_cache = parser_sentinel
+    devmod._gems = dev_sentinel
+    calls.clear()
+
+    r = client.post("/api/rebuild")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body == {
+        "ok": False,
+        "error": (
+            "не удалось записать bases.json"
+            if failing_write == "write_bases"
+            else "не удалось записать gems.json"
+        ),
+        "code": "write_failed",
+    }
+    assert failing_write in [call[0] for call in calls]
+    assert parser._db_cache is parser_sentinel
+    assert devmod._gems is dev_sentinel
+    assert bases_file.read_text(encoding="utf-8") == bases_before
+    assert gems_file.read_text(encoding="utf-8") == gems_before
+
+
+def test_rebuild_handler_does_not_use_legacy_path():
+    from corepy.app import system as systemmod
+
+    source = inspect.getsource(systemmod.SystemService.rebuild)
+    for token in ("subprocess", "POB_DIR", "gen-gems", "rebuild_all"):
+        assert token not in source
+
+
+def test_gen_gems_script_is_removed():
+    assert not (Path(__file__).resolve().parents[1] / "tools" / "gen-gems.py").exists()
 
 
 def test_overlay_settings_get_returns_four_state_fields(client, isolated_writable):
@@ -374,7 +665,7 @@ def test_overlay_post_starts_process_with_payload(client, monkeypatch):
     assert sent["reasons"] == payload["reasons"]
     assert sent["seconds"] == 12
     assert sent["position"] == {}
-    assert kwargs["cwd"] == mainmod.ROOT
+    assert kwargs["cwd"] == str(ROOT)
     assert kwargs["creationflags"] == 0x08000000
 
 
@@ -459,14 +750,57 @@ def test_currency_icon_returns_404_for_missing_and_without_extension(client):
         assert r.json()["ok"] is False
 
 
+@pytest.mark.parametrize("name", JS_MODULE_NAMES)
+def test_js_module_is_served_with_javascript_media_type_and_file_content(client, name):
+    expected = (Path(paths.BUNDLE) / "ui-web" / "js" / f"{name}.js").read_bytes()
+    assert expected
+
+    r = client.get(f"/js/{name}.js")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "application/javascript; charset=utf-8"
+    assert r.content == expected
+
+
+def test_js_module_returns_404_json_for_missing_file(client):
+    r = client.get("/js/nope.js")
+    assert r.status_code == 404
+    assert r.json() == {"ok": False}
+
+
+def test_js_module_returns_404_for_backslash_path_outside_ui_web_js(client):
+    app_js = (Path(paths.BUNDLE) / "ui-web" / "app.js").read_bytes()
+
+    r = client.get("/js/..%5Capp.js")
+    assert r.status_code == 404
+    assert r.json() == {"ok": False}
+    assert r.content != app_js
+
+
+def test_js_module_returns_404_for_slash_path_outside_ui_web_js(client):
+    app_js = (Path(paths.BUNDLE) / "ui-web" / "app.js").read_bytes()
+
+    r = client.get("/js/..%2Fapp.js")
+    assert r.status_code == 404
+    assert r.content != app_js
+
+
+@pytest.mark.parametrize("path", ["/js/api.css", "/js/api"])
+def test_js_route_does_not_serve_non_js_paths(client, path):
+    api_js = (Path(paths.BUNDLE) / "ui-web" / "js" / "api.js").read_bytes()
+
+    r = client.get(path)
+    assert r.status_code == 404
+    assert r.content != api_js
+
+
 def test_unhandled_exception_returns_500_and_keeps_process_alive(error_client, monkeypatch, tmp_path):
     log_file = tmp_path / "poe.log"
-    monkeypatch.setattr(mainmod.applog, "_log_path", lambda: str(log_file))
+    monkeypatch.setattr(applog, "_log_path", lambda: str(log_file))
 
     def fail_detect_pob():
         raise RuntimeError("подмена detect_pob")
 
-    monkeypatch.setattr(mainmod.settingsmod, "detect_pob", fail_detect_pob)
+    monkeypatch.setattr(settingsmod, "detect_pob", fail_detect_pob)
     r = error_client.get("/api/settings")
     assert r.status_code == 500
     body = r.json()

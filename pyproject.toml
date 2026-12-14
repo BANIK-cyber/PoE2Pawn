@@ -87,8 +87,8 @@ max-complexity = 15  # если функция сложнее 15 ветвлен�
 "tests/*" = ["S101", "C901"] # в тестах разрешаем любые assert и сложные сценарии
 # Внешние API (WinAPI CreateMutexW, Tk overrideredirect/attributes) требуют
 # позиционный флаг — keyword-аргумент там невозможен.
-"corepy/launcher.py" = ["FBT003"]
-"corepy/overlay_app.py" = ["FBT003"]
+"corepy/desktop/launcher.py" = ["FBT003"]
+"corepy/desktop/overlay_app.py" = ["FBT003"]
 
 [tool.coverage.run]
 branch = true

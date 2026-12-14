@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from corepy import advice, combat, compare, doctor, economy, parser, psfmt, whatif
-from corepy import build as buildmod
+from corepy.calc import advice, combat, compare, doctor, economy, parser, psfmt, whatif
+from corepy.calc import build as buildmod
+from corepy.engine import pob as pobmod
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 SNAPSHOTS = GOLDEN / "snapshots"
@@ -326,13 +327,14 @@ ADVISOR_SOURCES = {
 
 
 @pytest.mark.parametrize("case", sorted(ECONOMY_INPUTS["advisor_cases"]))
-def test_advisor(case, monkeypatch):
+def test_advisor(case):
     data = ECONOMY_INPUTS["advisor_cases"][case]
     key = ADVISOR_SOURCES.get(data["source"])
     candidates = copy.deepcopy(ECONOMY_INPUTS[key]) if key else []
-    monkeypatch.setattr(economy, "divine_rate", lambda: data["rate"])
     # when
-    actual = economy.advisor(candidates, budget=data["budget"], currency="divine", mode=data["mode"])
+    actual = economy.advisor(
+        candidates, budget=data["budget"], currency="divine", mode=data["mode"], rate=data["rate"]
+    )
     # then
     check_snapshot(actual, "economy.json", f"advisor.{case}")
 
@@ -356,7 +358,7 @@ def test_apply_changes(case):
     changes = WHATIF_INPUTS["apply_changes_cases"][case]
     original = WHATIF_XML
     # when
-    xml_text, applied, errors = whatif.apply_changes(original, changes)
+    xml_text, applied, errors = whatif.apply_changes(original, changes, equip=pobmod.equip)
     # then: исходная строка XML не меняется, правки идут в копии
     assert original == WHATIF_XML
     check_snapshot(
@@ -372,7 +374,12 @@ def test_simulate(case):
     original = WHATIF_XML
     calls = []
     # when
-    actual = whatif.simulate(original, data["changes"], calc=whatif_calc(data["before"], data["after"], calls))
+    actual = whatif.simulate(
+        original,
+        data["changes"],
+        calc_fn=whatif_calc(data["before"], data["after"], calls),
+        equip=pobmod.equip,
+    )
     # then
     assert original == WHATIF_XML, "исходный XML не должен меняться"
     if actual["applied"]:
@@ -443,7 +450,9 @@ def test_isolated_breakdown():
     baseline = compare.metrics_of(COMPARE_POB["my"])
     calls = []
     # when
-    actual = compare.isolated_breakdown(my_xml, ref_xml, baseline, compare_calc(calls))
+    actual = compare.isolated_breakdown(
+        my_xml, ref_xml, baseline, compare_calc(calls), equip=pobmod.equip
+    )
     # then
     assert my_xml == COMPARE_MY
     assert ref_xml == COMPARE_REF
@@ -457,7 +466,9 @@ def test_compare_xml():
     my_xml, ref_xml = COMPARE_MY, COMPARE_REF
     calls = []
     # when
-    actual = compare.compare_xml(my_xml, ref_xml, calc=compare_calc(calls))
+    actual = compare.compare_xml(
+        my_xml, ref_xml, calc_fn=compare_calc(calls), equip=pobmod.equip
+    )
     # then
     assert my_xml == COMPARE_MY
     assert ref_xml == COMPARE_REF
@@ -472,7 +483,13 @@ def test_compare_xml_with_baseline():
     baseline = compare.metrics_of(COMPARE_POB["my"])
     calls = []
     # when
-    actual = compare.compare_xml(COMPARE_MY, COMPARE_REF, calc=compare_calc(calls), my_baseline=baseline)
+    actual = compare.compare_xml(
+        COMPARE_MY,
+        COMPARE_REF,
+        calc_fn=compare_calc(calls),
+        equip=pobmod.equip,
+        my_baseline=baseline,
+    )
     # then
     assert len(calls) == 5, "мой XML уже посчитан, остаются эталон и доступные факторы"
     assert calls[0] == COMPARE_REF
@@ -483,7 +500,9 @@ def test_compare_xml_with_baseline():
 def test_compare_xml_minimal_without_slots_and_tree():
     calls = []
     # when
-    actual = compare.compare_xml(COMPARE_MIN_MY, COMPARE_MIN_REF, calc=compare_calc(calls))
+    actual = compare.compare_xml(
+        COMPARE_MIN_MY, COMPARE_MIN_REF, calc_fn=compare_calc(calls), equip=pobmod.equip
+    )
     # then
     assert len(calls) == 2, "отсутствующие слоты и дерево не должны запускать расчёт факторов"
     check_snapshot(actual, "compare.json", "compare_xml.minimal")

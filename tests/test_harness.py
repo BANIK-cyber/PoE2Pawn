@@ -7,18 +7,24 @@ from pathlib import Path
 import pytest
 
 import corepy.main as mainmod  # noqa: F401  # импорт идёт после подмены в conftest
-from corepy import parser, paths, pob, settings, trade
+from corepy.calc import parser
+from corepy.engine import pob as pobmod
+from corepy.market import trade
+from corepy.store import config, paths
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
+# Импорт модулей (в том числе corepy.main) не должен прогревать Lua.
+IMPORT_TIME_CALLS = list(sys.modules["pob_calc"].calls)
+
 
 def test_fake_pob_calc_installed_before_main_import():
     fake = sys.modules["pob_calc"]
-    assert pob.pob_calc is fake
     assert fake.__file__ == "<tests/fake pob_calc>"
-    assert pob.available() is True
-    assert ("ensure_ready",) in fake.calls, "движок прогрет ещё при импорте corepy.pob"
+    assert IMPORT_TIME_CALLS == [], "импорт не должен вызывать ensure_ready/prepare"
+    assert pobmod.available() is True
+    assert ("ensure_ready",) in fake.calls, "первое обращение к движку греет Lua"
     real_tools = (ROOT / "tools" / "pob_calc.py").resolve()
     loaded_files = {
         Path(module.__file__).resolve()
@@ -55,11 +61,11 @@ def test_paths_are_temporary_and_not_repo():
 
 def test_repo_data_and_operator_build_are_not_read():
     writable = Path(paths.WRITABLE).resolve()
-    build_path = Path(settings.load()["buildPath"]).resolve()
+    build_path = Path(config.load()["buildPath"]).resolve()
     assert build_path.is_relative_to(writable)
     assert build_path == (writable / "data" / "builds" / "frozen-build.xml").resolve()
     assert build_path != (FIXTURES / "build.xml").resolve()
-    assert Path(paths.config_path()).resolve() != (ROOT / "config.json").resolve()
+    assert Path(config.user_path()).resolve() != (ROOT / "config.json").resolve()
 
     bundle = Path(paths.BUNDLE).resolve()
     bases_file = Path(paths.data_file("bases.json")).resolve()
