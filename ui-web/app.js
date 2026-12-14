@@ -333,6 +333,35 @@ el("btnSteps").addEventListener("click", async () => {
     ${steps || `<div class="muted">пошаговых улучшений поддержек нет</div>`}
     ${extras ? `<h3 class="mini">ПОТОМ</h3>${extras}` : ""}`;
 });
+
+el("btnEconomy").addEventListener("click", async () => {
+  el("economy").innerHTML = `<div class="muted">считаю варианты и запрашиваю цены… до минуты</div>`;
+  const r = await api("/api/economy");
+  if (!r.ok) {
+    el("economy").innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`;
+    return;
+  }
+  const items = r.items || [];
+  if (!items.length) {
+    el("economy").innerHTML = `<div class="muted">${esc(r.note || "нечего оценивать")}</div>`;
+    return;
+  }
+  el("economy").innerHTML = items.map(it => {
+    const crown = it.best ? "🏆 " : "";
+    const per = it.per_currency != null ? `${it.per_currency} %/ед` : "—";
+    const price = it.price || it.note || "нет цены";
+    return `<div class="row-item ${it.best ? "ok" : ""}">
+      <div class="head">
+        <span class="t">${crown}${esc(it.slot)} · ${esc(it.mod)}</span>
+        <span class="val" style="color:var(--green)">+${it.dps.toFixed(1)}% урона</span>
+      </div>
+      <div class="d">цена (минимум на трейде): ${esc(price)} · эффективность: ${esc(per)}</div>
+    </div>`;
+  }).join("") + `<div class="muted" style="font-size:12px;margin-top:6px">
+      эффективность = прирост урона в процентах за единицу валюты.
+      Считается по минимальным предложениям, поэтому это нижняя граница цены,
+      а не полная стоимость хорошего предмета.</div>`;
+});
 el("btnDevPrices").addEventListener("click", () => loadPrices("dev"));
 el("btnTree").addEventListener("click", loadTree);
 

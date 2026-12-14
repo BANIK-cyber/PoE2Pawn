@@ -15,7 +15,7 @@ from . import (parser, build as buildmod, advice as advicemod, combat as combatm
                pob as pobmod, dev as devmod, compare as comparemod, importcodes,
                trade as trademod, history as historymod, baserebuild, applied as appliedmod,
                overlay as overlaymod, itemcompare,
-               settings as settingsmod, applog)
+               settings as settingsmod, applog, economy as economymod)
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -724,6 +724,49 @@ def post_rebuild():
     parser._db_cache = None
     devmod._gems = None
     return {"ok": True, **counts}
+
+
+@app.get("/api/economy")
+def get_economy():
+    """Этап 3.1: сколько урона даёт апгрейд за свою цену."""
+    def compute():
+        b, xml, calc = _effective()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            base = calc or pobmod.get_base(b["path"])
+            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("economy/dev", e)
+            return {"ok": False, "error": f"PoB: {e}"}
+
+        candidates = economymod.build_candidates(rows)
+        if not candidates:
+            return {"ok": True, "items": [], "note": "нет модов на шмот для оценки"}
+        economymod.price_candidates(candidates)
+
+        items = []
+        for c in candidates:
+            price = c.get("price") or {}
+            label = c["label"] or ""
+            prefix = f"{c['slot']} · "
+            if label.startswith(prefix):
+                label = label[len(prefix):]
+            items.append({
+                "slot": c["slot"],
+                "mod": label,
+                "dps": round(c["dps"], 2),
+                "ehp": round(c["ehp"], 2),
+                "price": price.get("text") if price else None,
+                "currency": price.get("currency") if price else None,
+                "per_currency": c.get("per_currency"),
+                "best": bool(c.get("best")),
+                "note": c.get("note"),
+            })
+        items.sort(key=lambda x: (-(x["per_currency"] or 0), -x["dps"]))
+        return {"ok": True, "items": items}
+
+    return _cached("economy", compute)
 
 
 @app.post("/api/is-item")
