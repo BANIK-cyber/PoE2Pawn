@@ -36,7 +36,7 @@ describe("ПЛАН ЗАКУПКИ", () => {
     await flushPromises();
 
     // then
-    expect(app.window.__planRows).toEqual(PLAN_ROWS);
+    expect(app.state.planRows).toEqual(PLAN_ROWS);
     const rows = [...app.byId("plan").querySelectorAll(".row-item")];
     expect(rows).toHaveLength(2);
     expect(rows[0].querySelector(".t").textContent).toBe("1. weapon_1");
@@ -62,7 +62,7 @@ describe("ПЛАН ЗАКУПКИ", () => {
     await app.click(app.document.querySelector('nav button[data-tab="plan"]'));
 
     // then
-    expect(app.window.__planRows).toEqual([]);
+    expect(app.state.planRows).toEqual([]);
     expect(app.byId("plan").innerHTML).toBe("");
   });
 
@@ -79,11 +79,11 @@ describe("ПЛАН ЗАКУПКИ", () => {
     expect(app.byId("plan").textContent.trim()).toBe("Нет данных");
   });
 
-  it("given цены уже есть в window.__planPrices then рисует бейдж с валютой и без неё", async () => {
+  it("given цены уже есть в state.planPrices then рисует бейдж с валютой и без неё", async () => {
     const app = await createApp({
       handlers: { "GET /api/plan": { ok: true, plan: PLAN_ROWS } },
     });
-    app.window.__planPrices = {
+    app.state.planPrices = {
       "weapon_1|Цель": { amount: "1 Divine", currency: "Divine" },
       "ring_1|Цель2": { text: "2 chaos" },
     };
@@ -107,7 +107,7 @@ describe("ПЛАН ЗАКУПКИ", () => {
 describe("кнопка «Узнать цены» в плане", () => {
   it("given нет строк с ценой then не шлёт запрос и не меняет статус", async () => {
     const app = await createApp();
-    app.window.__planRows = [
+    app.state.planRows = [
       { slot: "a", target: "b", cat: null, stats: [{ text: "x" }] },
       { slot: "a", target: "b", cat: "c", stats: [] },
       { slot: "a", target: "b", cat: "c" },
@@ -130,7 +130,7 @@ describe("кнопка «Узнать цены» в плане", () => {
         }),
       },
     });
-    app.window.__planRows = [
+    app.state.planRows = [
       {
         slot: "weapon_1",
         target: "Цель",
@@ -165,7 +165,7 @@ describe("кнопка «Узнать цены» в плане", () => {
 
     // then
     expect(app.byId("planStatus").textContent).toBe("готово");
-    expect(app.window.__planPrices).toEqual({
+    expect(app.state.planPrices).toEqual({
       "weapon_1|Цель": { amount: "1 Divine", currency: "divine" },
     });
     expect(app.byId("plan").textContent).toContain("1 Divine");
@@ -175,7 +175,7 @@ describe("кнопка «Узнать цены» в плане", () => {
     const app = await createApp({
       handlers: { "POST /api/prices": { ok: false } },
     });
-    app.window.__planRows = [
+    app.state.planRows = [
       { slot: "a", target: "b", effect: "+1%", why: "w", cat: "c", stats: [{ text: "x" }] },
     ];
 
@@ -184,7 +184,7 @@ describe("кнопка «Узнать цены» в плане", () => {
 
     // then
     expect(app.byId("planStatus").textContent).toBe("не получилось");
-    expect(app.window.__planPrices).toBeUndefined();
+    expect(app.state.planPrices).toBeUndefined();
     expect(app.byId("plan").innerHTML).toBe("");
   });
 });

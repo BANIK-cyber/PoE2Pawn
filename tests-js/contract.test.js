@@ -11,6 +11,11 @@ const document = new JSDOM(html).window.document;
 
 const TAB_IDS = ["build", "analysis", "dev", "plan", "ref", "compare", "item"];
 const TAB_NAMES = ["БИЛД", "РАЗБОР", "РАЗВИТИЕ", "ПЛАН ЗАКУПКИ", "ЭТАЛОН", "СРАВНЕНИЕ", "ПРЕДМЕТ"];
+const MODULE_NAMES = [
+  "api", "ui", "state", "browser", "tabs", "build", "analysis", "dev",
+  "plan", "prices", "ref", "compare", "item", "dialogs", "overlay", "demo",
+];
+const modulePath = (name) => path.join(ROOT, "ui-web", "js", `${name}.js`);
 
 // Все id, которые сейчас образуют контракт страницы (шапка, вкладки,
 // секции, диалоги, кнопки). Новые id появляются вместе с изменением контракта.
@@ -53,11 +58,27 @@ describe("контракт UI", () => {
     expect([...actual].sort()).toEqual([...STATIC_IDS].sort());
   });
 
-  it("given страница then подключает классические app.js/styles.css без сборки", () => {
+  it("given страница then подключает module-скрипт app.js/styles.css без inline-скриптов", () => {
     expect(html).toContain('<link rel="stylesheet" href="/styles.css">');
-    expect(html).toContain('<script src="/app.js"></script>');
-    expect(html).not.toContain('type="module"');
-    expect(appJs).not.toMatch(/^\s*import\s/m);
+    const scripts = [...document.querySelectorAll("script")];
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0].getAttribute("type")).toBe("module");
+    expect(scripts[0].getAttribute("src")).toBe("/app.js");
+    expect(scripts[0].textContent.trim()).toBe("");
+    expect(html.match(/<script\b/g)).toHaveLength(1);
+    expect(html).not.toContain('<script src="/app.js"></script>');
+  });
+
+  it("given ui-web/js then ровно 16 модулей, app.js их импортирует, require отсутствует", () => {
+    const files = fs.readdirSync(path.join(ROOT, "ui-web", "js"))
+      .filter((name) => name.endsWith(".js")).sort();
+    expect(files).toEqual(MODULE_NAMES.map((name) => `${name}.js`).sort());
+    for (const name of MODULE_NAMES) {
+      const source = fs.readFileSync(modulePath(name), "utf8");
+      expect(source, `нет export в ${name}`).toMatch(/\bexport\b/);
+      expect(source, `require( в ${name}`).not.toContain("require(");
+    }
+    expect(appJs).toMatch(/import\b[^;]*from\s+["']\.\/js\/[^"']+\.js["']/s);
     expect(appJs).not.toContain("require(");
   });
 
@@ -92,6 +113,14 @@ describe("JS-харнесс", () => {
     expect(config.test.setupFiles).toContain("tests-js/setup.js");
     expect(config.test.coverage.provider).toBe("v8");
     expect(config.test.coverage.include).toContain("ui-web/app.js");
+    for (const name of MODULE_NAMES) {
+      expect(
+        config.test.coverage.include.some(
+          (entry) => entry === `ui-web/js/${name}.js` || entry === "ui-web/js/*.js",
+        ),
+        `покрытие не включает ${name}`,
+      ).toBe(true);
+    }
     expect(config.test.coverage.reporter).toEqual(expect.arrayContaining(["text", "json-summary"]));
     expect(config.test.coverage.thresholds).toBeUndefined();
   });

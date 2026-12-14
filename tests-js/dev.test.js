@@ -61,7 +61,7 @@ describe("РАЗВИТИЕ", () => {
     const app = await createApp({
       handlers: { "GET /api/dev": { ok: true, rows } },
     });
-    app.window.__devPrices = {
+    app.state.devPrices = {
       "dev|S2": { amount: "2 Divine", currency: "divine" },
     };
 
@@ -108,7 +108,7 @@ describe("РАЗВИТИЕ", () => {
 
   it("given нет строк для цен then не шлёт запрос и не меняет статус", async () => {
     const app = await createApp();
-    app.window.__devRows = [{ label: "A", stat: "", cat: "c" }, { label: "B", stat: "x", cat: "" }];
+    app.state.devRows = [{ label: "A", stat: "", cat: "c" }, { label: "B", stat: "x", cat: "" }];
 
     // when
     await app.click("btnDevPrices");
@@ -127,7 +127,7 @@ describe("РАЗВИТИЕ", () => {
         }),
       },
     });
-    app.window.__devRows = [
+    app.state.devRows = [
       { label: "L1", stat: "+life", cat: "life", min: 1, kind: "mod", dps: 2, best_slot: "Ring 1" },
       { label: "B", stat: "", cat: "life", min: 2, kind: "other", dps: 3 },
       { label: "C", stat: "+x", cat: "", min: 3, kind: "other", dps: 1 },
@@ -153,7 +153,7 @@ describe("РАЗВИТИЕ", () => {
 
     // then
     expect(app.byId("devStatus").textContent).toBe("готово");
-    expect(app.window.__devPrices).toEqual({
+    expect(app.state.devPrices).toEqual({
       "dev|L1": { amount: "1 chaos", currency: "chaos" },
     });
     expect(app.byId("dev").textContent).toContain("1 chaos");
@@ -163,7 +163,7 @@ describe("РАЗВИТИЕ", () => {
     const app = await createApp({
       handlers: { "POST /api/prices": { ok: false } },
     });
-    app.window.__devRows = [
+    app.state.devRows = [
       { label: "L1", stat: "+life", cat: "life", min: 1, kind: "mod", dps: 2 },
     ];
 
@@ -172,7 +172,7 @@ describe("РАЗВИТИЕ", () => {
 
     // then
     expect(app.byId("devStatus").textContent).toBe("не получилось");
-    expect(app.window.__devPrices).toBeUndefined();
+    expect(app.state.devPrices).toBeUndefined();
     expect(app.byId("dev").innerHTML).toBe("");
   });
 
@@ -636,7 +636,7 @@ describe("карточки Upgrade Advisor", () => {
         ...extraHandlers,
       },
     });
-    app.window.__devRows = [
+    app.state.devRows = [
       { kind: "support", label: "Spell Cascade → Concentrated Area", dps: 85.72 },
       { kind: "support", label: "NoArrow", dps: 2 },
       { kind: "support", label: "C → D", dps: 0.5 },

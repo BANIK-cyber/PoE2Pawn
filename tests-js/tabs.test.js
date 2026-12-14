@@ -35,7 +35,7 @@ describe("вкладки", () => {
     await app.click(app.document.querySelector('nav button[data-tab="analysis"]'));
 
     // then
-    expect(app.window.__analysisLoaded).toBe(true);
+    expect(app.state.analysisLoaded).toBe(true);
     expect(app.requests.filter((r) => r.url === "/api/analyze")).toHaveLength(1);
   });
 
@@ -47,7 +47,7 @@ describe("вкладки", () => {
     await app.click(app.document.querySelector('nav button[data-tab="plan"]'));
 
     // then
-    expect(app.window.__planLoaded).toBe(true);
+    expect(app.state.planLoaded).toBe(true);
     expect(app.requests.filter((r) => r.url === "/api/plan")).toHaveLength(1);
   });
 
@@ -59,7 +59,7 @@ describe("вкладки", () => {
     await app.click(app.document.querySelector('nav button[data-tab="dev"]'));
 
     // then
-    expect(app.window.__devLoaded).toBe(true);
+    expect(app.state.devLoaded).toBe(true);
     expect(app.requests.filter((r) => r.url === "/api/dev")).toHaveLength(1);
   });
 

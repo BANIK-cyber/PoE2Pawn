@@ -231,9 +231,9 @@ describe("виртуальная примерка предмета", () => {
           : { ok: true, count: 1, items: [{ slot: "Оружие", name: "Меч" }] };
       },
     });
-    app.window.__analysisLoaded = true;
-    app.window.__planLoaded = true;
-    app.window.__devLoaded = true;
+    app.state.analysisLoaded = true;
+    app.state.planLoaded = true;
+    app.state.devLoaded = true;
 
     // when
     await app.click("btnApply");
@@ -243,9 +243,9 @@ describe("виртуальная примерка предмета", () => {
     expect(request.method).toBe("POST");
     expect(request.body).toEqual({ text: "Меч" });
     expect(app.byId("applyStatus").textContent).toBe("надет: Оружие");
-    expect(app.window.__analysisLoaded).toBe(false);
-    expect(app.window.__planLoaded).toBe(false);
-    expect(app.window.__devLoaded).toBe(false);
+    expect(app.state.analysisLoaded).toBe(false);
+    expect(app.state.planLoaded).toBe(false);
+    expect(app.state.devLoaded).toBe(false);
     expect(appliedCalls).toBe(2);
     expect(app.byId("appliedBadge").classList.contains("hidden")).toBe(false);
   });
@@ -254,7 +254,7 @@ describe("виртуальная примерка предмета", () => {
     const app = await checkedApp({
       "POST /api/apply": { ok: false, error: "не вышло надеть" },
     });
-    app.window.__analysisLoaded = true;
+    app.state.analysisLoaded = true;
     const appliedBefore = app.requests.filter((r) => r.url === "/api/applied").length;
 
     // when
@@ -262,7 +262,7 @@ describe("виртуальная примерка предмета", () => {
 
     // then
     expect(app.byId("applyStatus").textContent).toBe("не вышло надеть");
-    expect(app.window.__analysisLoaded).toBe(true);
+    expect(app.state.analysisLoaded).toBe(true);
     expect(app.requests.filter((r) => r.url === "/api/applied")).toHaveLength(appliedBefore);
   });
 
@@ -322,9 +322,9 @@ describe("бейдж виртуально надетого", () => {
         "POST /api/unapply": { ok: true },
       },
     });
-    app.window.__analysisLoaded = true;
-    app.window.__planLoaded = true;
-    app.window.__devLoaded = true;
+    app.state.analysisLoaded = true;
+    app.state.planLoaded = true;
+    app.state.devLoaded = true;
 
     // when
     await app.click("appliedBadge");
@@ -334,9 +334,9 @@ describe("бейдж виртуально надетого", () => {
     expect(request.method).toBe("POST");
     expect(request.opts.headers).toEqual({ "Content-Type": "application/json" });
     expect(request.body).toEqual({});
-    expect(app.window.__analysisLoaded).toBe(false);
-    expect(app.window.__planLoaded).toBe(false);
-    expect(app.window.__devLoaded).toBe(false);
+    expect(app.state.analysisLoaded).toBe(false);
+    expect(app.state.planLoaded).toBe(false);
+    expect(app.state.devLoaded).toBe(false);
     expect(app.location.reload).toHaveBeenCalledTimes(1);
     expect(appliedCalls).toBe(2);
     expect(app.byId("appliedBadge").classList.contains("hidden")).toBe(true);

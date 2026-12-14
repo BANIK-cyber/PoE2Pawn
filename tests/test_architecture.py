@@ -702,15 +702,143 @@ def test_rates_status_does_not_call_network(monkeypatch):
     assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual"}
 
 
-def test_ui_web_has_no_es_modules():
-    ui = ROOT / "ui-web"
-    index = (ui / "index.html").read_text(encoding="utf-8")
-    assert 'type="module"' not in index
-    assert re.findall(r'<script[^>]*src="([^"]+)"', index) == ["/app.js"]
-    assert sorted(path.name for path in ui.rglob("*.js")) == ["app.js"]
-    assert list(ui.rglob("*.mjs")) == []
-    app_js = (ui / "app.js").read_text(encoding="utf-8")
-    assert not re.search(r"^\s*(import|export)\s", app_js, re.MULTILINE)
+UI_WEB = ROOT / "ui-web"
+UI_MODULE_NAMES = (
+    "api",
+    "ui",
+    "state",
+    "browser",
+    "tabs",
+    "build",
+    "analysis",
+    "dev",
+    "plan",
+    "prices",
+    "ref",
+    "compare",
+    "item",
+    "dialogs",
+    "overlay",
+    "demo",
+)
+UI_STATE_FIELDS = (
+    "planRows",
+    "planPrices",
+    "devRows",
+    "devPrices",
+    "analysisLoaded",
+    "planLoaded",
+    "devLoaded",
+    "wiCart",
+)
+
+
+def _ui_sources():
+    return {
+        path.relative_to(ROOT).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(UI_WEB.rglob("*.js"))
+    }
+
+
+def test_ui_web_index_loads_module_entry_without_inline_scripts():
+    index = (UI_WEB / "index.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", index, re.IGNORECASE | re.DOTALL)
+    assert len(scripts) == 1
+    attributes, body = scripts[0]
+    assert body.strip() == ""
+    assert re.search(r'\bsrc="/app\.js"', attributes)
+    assert re.search(r'\btype="module"', attributes)
+    assert len(re.findall(r"<script\b", index, re.IGNORECASE)) == 1
+    assert '<script src="/app.js"></script>' not in index
+
+
+def test_ui_web_has_entry_and_exactly_sixteen_modules():
+    files = sorted(path.relative_to(ROOT).as_posix() for path in UI_WEB.rglob("*.js"))
+    expected = {"ui-web/app.js"} | {f"ui-web/js/{name}.js" for name in UI_MODULE_NAMES}
+    assert set(files) == expected
+    assert len(files) == 17
+    assert list(UI_WEB.rglob("*.mjs")) == []
+    for relative, source in _ui_sources().items():
+        assert "require(" not in source, relative
+
+
+def test_ui_web_app_imports_modules_and_each_module_exports():
+    sources = _ui_sources()
+    app_source = sources["ui-web/app.js"]
+    assert re.search(
+        r"""import\b[^;]*?from\s+["']\./js/[^"']+\.js["']""",
+        app_source,
+        re.DOTALL,
+    )
+    for name in UI_MODULE_NAMES:
+        source = sources.get(f"ui-web/js/{name}.js")
+        assert source is not None, name
+        assert re.search(r"\bexport\b", source), name
+
+
+def test_ui_web_has_no_legacy_window_globals():
+    for path in sorted(path for path in UI_WEB.rglob("*") if path.is_file()):
+        assert "window.__" not in path.read_text(encoding="utf-8"), _relative(path)
+
+
+def test_ui_web_browser_effects_only_in_browser_module():
+    sources = _ui_sources()
+    browser = sources.get("ui-web/js/browser.js", "")
+    patterns = (r"\blocation\.", r"\bnavigator\.clipboard\b", r"\bsetTimeout\b")
+    offenders = [
+        (relative, pattern)
+        for relative, source in sources.items()
+        if relative != "ui-web/js/browser.js"
+        for pattern in patterns
+        if re.search(pattern, source)
+    ]
+    assert offenders == []
+    assert re.search(r"\blocation\.reload\b", browser)
+    assert re.search(r"\bnavigator\.clipboard\.readText\b", browser)
+    assert re.search(r"\bsetTimeout\b", browser)
+
+
+def test_ui_web_api_module_is_http_client_only():
+    source = _ui_sources()["ui-web/js/api.js"]
+    for token in ("document", "innerHTML", "card(", "rowItem(", "render", "esc("):
+        assert token not in source, token
+    assert "fetch(" in source
+
+
+def test_ui_web_global_click_and_change_listeners_only_in_dev():
+    listener = re.compile(r"""document\.addEventListener\(\s*["']([^"']+)["']""")
+    found = {}
+    for relative, source in _ui_sources().items():
+        events = listener.findall(source)
+        if events:
+            found[relative] = events
+    assert set(found) == {"ui-web/js/dev.js"}
+    assert set(found["ui-web/js/dev.js"]) == {"click", "change"}
+
+
+def test_ui_web_demo_modes_and_state_fields():
+    sources = _ui_sources()
+    demo = sources["ui-web/js/demo.js"]
+    for mode in ("demo=compare", "demo=steps", "demo=cards", "demo=moves", "demo=cmpbuilds"):
+        assert mode in demo, mode
+    state_source = sources["ui-web/js/state.js"]
+    match = re.search(r"export\s+const\s+state\s*=\s*\{", state_source)
+    assert match is not None
+    start = state_source.index("{", match.start())
+    depth = 0
+    body = ""
+    for index in range(start, len(state_source)):
+        char = state_source[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                body = state_source[start:index + 1]
+                break
+    assert body, "объект state не найден"
+    for field in UI_STATE_FIELDS:
+        assert re.search(rf"\b{field}\b\s*:", body), field
 
 
 def test_app_imports_only_stdlib_and_allowed_layers():

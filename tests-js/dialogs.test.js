@@ -43,9 +43,9 @@ describe("диалог «Загрузить билд»", () => {
     });
     await app.click("btnImport");
     app.byId("importText").value = `  ${raw}  `;
-    app.window.__analysisLoaded = true;
-    app.window.__planLoaded = true;
-    app.window.__devLoaded = true;
+    app.state.analysisLoaded = true;
+    app.state.planLoaded = true;
+    app.state.devLoaded = true;
 
     // when
     await app.click("btnImportOk");
@@ -57,9 +57,9 @@ describe("диалог «Загрузить билд»", () => {
     expect(request.body).toEqual(expectedBody);
     expect(app.byId("importStatus").textContent).toBe("загружено: Мой билд");
     expect(app.byId("dlgImport").open).toBe(false);
-    expect(app.window.__analysisLoaded).toBe(false);
-    expect(app.window.__planLoaded).toBe(false);
-    expect(app.window.__devLoaded).toBe(false);
+    expect(app.state.analysisLoaded).toBe(false);
+    expect(app.state.planLoaded).toBe(false);
+    expect(app.state.devLoaded).toBe(false);
     expect(app.location.reload).toHaveBeenCalledTimes(1);
   });
 
