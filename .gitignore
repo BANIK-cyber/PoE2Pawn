@@ -17,3 +17,4 @@ userdata/
 release/
 poe.log*
 data/divine-rate.json
+.idea/
