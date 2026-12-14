@@ -65,7 +65,7 @@ POST /api/import                  — загрузить билд по коду 
 GET  /api/history, POST /api/switch
 POST /api/rebuild                 — пересобрать базы и камни из PoB
 POST /api/overlay                 — показать бейдж поверх игры
-/  /app.js  /styles.css  /assets/currency/*.png
+/  /app.js  /js/*.js  /styles.css  /assets/currency/*.png
 ```
 
 ## Структура
@@ -73,7 +73,7 @@ POST /api/overlay                 — показать бейдж поверх �
 ```
 corepy/          Python-ядро (FastAPI + логика)
   main.py        точка сборки приложения: create_app, lifespan, обработчик ошибок
-  web/           HTTP-слой: роутеры и схемы запросов (35 API + 4 статики)
+  web/           HTTP-слой: роутеры и схемы запросов (35 API + 5 статических маршрутов)
     schemas.py     Pydantic-модели входящих запросов
     routes_system.py  /api/status, /api/settings, /api/log, /api/rebuild
     routes_overlay.py /api/overlay и его настройки
@@ -81,7 +81,7 @@ corepy/          Python-ядро (FastAPI + логика)
     routes_items.py   /api/item, /api/apply, /api/applied, ...
     routes_growth.py  /api/dev, /api/tree, /api/advisor, /api/doctor, ...
     routes_compare.py /api/compare, /api/whatif, /api/ref
-    routes_static.py  /, /app.js, /styles.css, /assets/currency/*
+    routes_static.py  /, /app.js, /js/*.js, /styles.css, /assets/currency/*
   desktop/       запуск, окна, оверлей и хоткей
     launcher.py    запуск ядра, окна и хоткея
     native_window.py нативное окно на WebView2
@@ -132,7 +132,10 @@ corepy/          Python-ядро (FastAPI + логика)
   market/
     trade.py     трейд и цены
     rates.py     курс Divine
-ui-web/          интерфейс: index.html, app.js, styles.css
+ui-web/          интерфейс: index.html, app.js (точка входа ES-модулей страницы),
+                 js/ (16 модулей: api, ui, state, browser, tabs, build, analysis,
+                 dev, plan, prices, ref, compare, item, dialogs, overlay, demo),
+                 styles.css
 tools/           pob_calc.py (Lua-мост), fetch_currency.py,
                  fetch_mods.py (dev-скрипт на corepy.calc.parser)
 tests/           pytest для ядра
