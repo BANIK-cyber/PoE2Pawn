@@ -75,6 +75,50 @@ function updateStatus(a) {
   }
 }
 
+// ---- Build Doctor ----
+async function loadDoctor(deep) {
+  el("doctorBody").innerHTML = `<div class="muted">${deep
+    ? "считаю через PoB и трейд… до минуты"
+    : "читаю сводку…"}</div>`;
+  const r = await api(`/api/doctor${deep ? "?deep=1" : ""}`);
+  if (!r.ok) {
+    el("doctorBody").innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`;
+    return;
+  }
+  renderDoctor(r);
+}
+
+function renderDoctor(r) {
+  const color = r.color === "green" ? "var(--green)" : r.color === "amber" ? "var(--amber)" : "var(--red)";
+  const problems = (r.problems || []).slice(0, 4).map(p =>
+    `<div class="doc-prob" style="border-left:3px solid ${p.sev === "high" ? "var(--red)" : p.sev === "mid" ? "var(--amber)" : "var(--line)"};padding-left:9px">
+      ${esc(p.title || "")}${p.fix ? ` <span class="muted">— ${esc(p.fix)}</span>` : ""}</div>`).join("")
+    || `<div class="muted">главных проблем не видно</div>`;
+
+  const actions = (r.actions || []).map(a => {
+    const link = a.trade_url
+      ? ` <a href="${esc(a.trade_url)}" target="_blank" style="color:var(--gold)">[Найти на Trade]</a>`
+      : "";
+    return `<div class="doc-act">
+      <div class="t">${esc(a.title)}: ${esc(a.detail)}${link}</div>
+      <div class="g">${esc(a.gain || "")}</div>
+    </div>`;
+  }).join("") || `<div class="muted">крупных улучшений не нашлось</div>`;
+
+  const notes = (r.notes || []).length
+    ? `<div class="doc-note">${r.notes.map(esc).join(" · ")}</div>` : "";
+
+  el("doctorBody").innerHTML = `
+    <div class="doc-score"><span class="num" style="color:${color}">${r.score}</span>
+      <span class="lbl">/ 100</span></div>
+    <div class="muted" style="font-size:13px">${esc(r.summary || "")}</div>
+    <div class="doc-block"><h4>Главные проблемы</h4>${problems}</div>
+    <div class="doc-block"><h4>Что сделать первым</h4>${actions}</div>
+    ${notes}`;
+}
+
+el("btnDoctor").addEventListener("click", () => loadDoctor(true));
+
 async function loadAnalysis() {
   el("survival").innerHTML = `<div class="muted">Считаю через PoB…</div>`;
   const r = await api("/api/analyze");
@@ -449,6 +493,7 @@ loadBuild().then(() => {
   refreshApplied();
   refreshOverlayButtons();
   maybeWelcome();
+  loadDoctor(false);
   const tab = location.hash.slice(1);
   if (tab && tab !== "build") activateTab(tab);
 }).catch(err => { el("buildLine").textContent = "API не отвечает: " + err.message; });
