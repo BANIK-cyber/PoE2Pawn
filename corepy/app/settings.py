@@ -31,9 +31,11 @@ class SettingsService:
             return self._engine.error
         return self._engine.engine.error
 
-    def update(self, *, pob_path=None, league=None, divine_rate=None) -> dict:
+    def update(self, *, pob_path=None, league=None, divine_rate=None, pob_path_set=False) -> dict:
         changes = {}
-        if pob_path is not None:
+        # Признак явной передачи нужен, чтобы отличить отсутствие поля pobPath
+        # в запросе от явной очистки (null или пустая строка).
+        if pob_path_set or pob_path is not None:
             changes["pobPath"] = pob_path or None
         if league is not None:
             changes["league"] = league

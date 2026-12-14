@@ -1,7 +1,10 @@
 """Автоматический курс Divine.
 
-Порядок: ручной курс, переданный потребителем, → кэш (2 часа) → запрос к API биржи.
-Любая ошибка сети даёт 0 — то есть прежнее поведение «курс недоступен».
+``get_rate``: ручной курс → свежий кэш (2 часа) → обменник Trade Exchange →
+poe2scout → 0, если курс недоступен. ``status`` ничего не запрашивает в сеть и
+не читает конфиг: отдаёт ``{rate, source, updatedAt}`` из ручного курса
+(``manual``) или свежего файла кэша (``trade-exchange``/``poe2scout``), иначе
+честный 0 с источником ``unavailable``.
 """
 import json
 import statistics
@@ -151,8 +154,30 @@ def get_rate(*, manual_rate: float | None, league: str, force: bool = False) -> 
 
 
 def status(manual_rate: float | None = None):
-    """Для UI: откуда курс и когда обновлён."""
+    """Для UI: курс, источник и время обновления (ISO 8601).
+
+    Ручной курс важнее кэша; иначе читается свежий файл кэша. Если
+    надёжного курса нет, возвращается честный 0 с источником unavailable.
+    """
     if manual_rate and manual_rate > 0:
-        return {"rate": float(manual_rate), "source": "manual"}
-    cached = _read_cache()
-    return {"rate": cached.get("rate") or 0, "source": cached.get("source") or "unavailable"}
+        return {"rate": float(manual_rate), "source": "manual", "updatedAt": None}
+    cached = _read_fresh_cache_file()
+    if cached is None:
+        return {"rate": 0, "source": "unavailable", "updatedAt": None}
+    return cached
+
+
+def _read_fresh_cache_file():
+    """Свежий кэш из файла с известным источником; память и сеть не трогает."""
+    try:
+        with open(_cache_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        saved = datetime.fromisoformat(data["savedAt"])
+        rate = float(data["rate"])
+        source = data.get("source")
+        fresh = datetime.now() - saved < timedelta(hours=TTL_HOURS)
+        if not fresh or source not in ("trade-exchange", "poe2scout") or rate <= 0:
+            return None
+        return {"rate": rate, "source": source, "updatedAt": saved.isoformat()}
+    except Exception:  # noqa: BLE001  (нет или битый файл кэша — курс недоступен)
+        return None

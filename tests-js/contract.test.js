@@ -35,7 +35,7 @@ const STATIC_IDS = [
   "dlgImport", "importText", "btnImportOk", "btnImportCancel", "importStatus",
   "dlgHistory", "historyList", "btnHistoryClose",
   "dlgLog", "logText", "btnLogClose",
-  "dlgSettings", "setPobPath", "setPobHint", "setLeague", "setDivineRate",
+  "dlgSettings", "setPobPath", "setPobHint", "setLeague", "setDivineRate", "setRatesHint",
   "btnSettingsSave", "btnSettingsClose", "setStatus",
   "dlgWelcome", "welcomeCode", "btnWelcomeOk", "btnWelcomeSkip", "welcomeStatus",
 ];
@@ -56,6 +56,14 @@ describe("контракт UI", () => {
       expect(actual, `нет id ${id}`).toContain(id);
     }
     expect([...actual].sort()).toEqual([...STATIC_IDS].sort());
+  });
+
+  it("given index.html then строка авто-курса одна и лежит внутри диалога настроек", () => {
+    const dialog = document.getElementById("dlgSettings");
+    const hint = document.getElementById("setRatesHint");
+    expect(hint).not.toBeNull();
+    expect(document.querySelectorAll("#setRatesHint")).toHaveLength(1);
+    expect(dialog.contains(hint)).toBe(true);
   });
 
   it("given страница then подключает module-скрипт app.js/styles.css без inline-скриптов", () => {

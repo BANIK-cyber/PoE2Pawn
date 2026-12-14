@@ -1,10 +1,15 @@
 """Единый владелец config.json: чтение слоями и безопасная запись пользователю."""
 import contextlib
 import json
+import msvcrt
 import os
 import tempfile
+import threading
 
 from . import paths
+
+# Сериализует сохранения внутри процесса; между процессами действует config.lock.
+_SAVE_LOCK = threading.RLock()
 
 DEFAULTS = {
     "pobPath": None,
@@ -39,24 +44,65 @@ class ConfigStore:
         return paths.res("config.json")
 
     def load(self):
+        bundled = _read(self.bundled_path())
+        user = _read(self.user_path())
         cfg = dict(DEFAULTS)
-        cfg.update(_read(self.bundled_path()))
-        cfg.update(_read(self.user_path()))
+        cfg.update(bundled)
+        cfg.update(user)
+        cfg["pobPath"] = self._layer_pob_path(user) or self._layer_pob_path(bundled)
         return cfg
+
+    @staticmethod
+    def _layer_pob_path(layer):
+        """Путь PoB одного слоя: непустой pobPath важнее непустого pobDir."""
+        return layer.get("pobPath") or layer.get("pobDir")
 
     def save(self, changes: dict):
         """Применяет изменения к пользовательскому JSON и заменяет его атомарно.
 
-        Значение None удаляет ключ, остальные ключи файла сохраняются. Исходный
-        файл не меняется, пока временный файл не записан целиком.
+        Значение None удаляет ключ, остальные ключи файла сохраняются. Старый
+        pobDir переносится в pobPath и удаляется; явные None или пустой pobPath
+        очищают сохранённый пользователем путь. Исходный файл не меняется,
+        пока временный файл не записан целиком.
         """
-        path = self.user_path()
-        cfg = _read(path)
+        with _SAVE_LOCK:
+            path = self.user_path()
+            lock_path = os.path.join(paths.WRITABLE, "config.lock")
+            with open(lock_path, "a+b") as lock_file:
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_LOCK, 1)
+                try:
+                    cfg = _read(path)
+                    self._apply_changes(cfg, changes)
+                    self._migrate_pob_dir(cfg, changes)
+                    self._write_atomic(path, cfg)
+                finally:
+                    lock_file.seek(0)
+                    msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+        return self.load()
+
+    @staticmethod
+    def _apply_changes(cfg, changes):
         for key, value in changes.items():
             if value is None:
                 cfg.pop(key, None)
             else:
                 cfg[key] = value
+
+    @staticmethod
+    def _migrate_pob_dir(cfg, changes):
+        """Переносит унаследованный pobDir в pobPath и убирает старый ключ."""
+        if "pobPath" in changes and changes["pobPath"] in (None, ""):
+            cfg.pop("pobPath", None)
+            cfg.pop("pobDir", None)
+            return
+        if "pobDir" not in cfg:
+            return
+        pob_dir = cfg.pop("pobDir")
+        if not cfg.get("pobPath") and pob_dir:
+            cfg["pobPath"] = pob_dir
+
+    @staticmethod
+    def _write_atomic(path, cfg):
         tmp_path = None
         try:
             fd, tmp_path = tempfile.mkstemp(
@@ -70,7 +116,6 @@ class ConfigStore:
             if tmp_path is not None:
                 with contextlib.suppress(OSError):
                     os.remove(tmp_path)
-        return self.load()
 
 
 _STORE = ConfigStore()

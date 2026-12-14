@@ -75,8 +75,8 @@ def test_fresh_cache_is_used_without_network(monkeypatch, writable):
     assert rates.status() == golden["status_cache"]
 
 
-def test_cache_without_source_reports_cache_source(monkeypatch, writable):
-    """Если в старом кэше нет source, status показывает источник cache."""
+def test_cache_without_source_status_is_unavailable(monkeypatch, writable):
+    """Если в старом кэше нет source, get_rate по-прежнему берёт курс, а status — unavailable."""
     golden = _golden()
     (writable / "data" / "divine-rate.json").write_text(
         json.dumps(golden["cache_without_source"]), encoding="utf-8"

@@ -396,6 +396,7 @@ describe("диалог «Настройки»", () => {
           pobAvailable: true,
           effectivePob: "C:/Eff",
         },
+        "GET /api/rates": { ok: true, rate: 200, source: "manual", updatedAt: null },
       },
     });
     app.byId("setStatus").textContent = "старое";
@@ -408,8 +409,11 @@ describe("диалог «Настройки»", () => {
     expect(app.byId("setLeague").value).toBe("Standard");
     expect(app.byId("setDivineRate").value).toBe("200");
     expect(app.byId("setPobHint").textContent).toBe("PoB работает: C:/Eff");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 200 (источник: manual, обновлён: —)");
     expect(app.byId("setStatus").textContent).toBe("");
     expect(app.byId("dlgSettings").open).toBe(true);
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
 
     // when
     await app.click("btnSettingsClose");
@@ -428,6 +432,7 @@ describe("диалог «Настройки»", () => {
           pobAvailable: true,
           effectivePob: "C:/Eff",
         },
+        "GET /api/rates": { ok: true, rate: 0, source: "unavailable", updatedAt: null },
       },
     });
 
@@ -438,6 +443,9 @@ describe("диалог «Настройки»", () => {
     expect(app.byId("setPobPath").value).toBe("C:/Eff");
     expect(app.byId("setLeague").value).toBe("");
     expect(app.byId("setDivineRate").value).toBe("");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: нет данных (источник: unavailable)");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
   });
 
   it("given PoB не найден then подсказка с ошибкой и без неё", async () => {
@@ -448,6 +456,12 @@ describe("диалог «Настройки»", () => {
           pobError: "нет папки",
           effectivePob: "C:/Eff",
         },
+        "GET /api/rates": {
+          ok: true,
+          rate: 150,
+          source: "trade-exchange",
+          updatedAt: "2026-12-14T12:00:00",
+        },
       },
     });
 
@@ -457,9 +471,15 @@ describe("диалог «Настройки»", () => {
     // then
     expect(app.byId("setPobHint").textContent)
       .toBe("PoB не найден: нет папки — укажи папку вручную");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 150 (источник: trade-exchange, обновлён: 2026-12-14T12:00:00)");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
 
     app = await createApp({
-      handlers: { "GET /api/settings": { pobAvailable: false } },
+      handlers: {
+        "GET /api/settings": { pobAvailable: false },
+        "GET /api/rates": { ok: true, rate: 0, source: "unavailable", updatedAt: null },
+      },
     });
 
     // when
@@ -468,11 +488,17 @@ describe("диалог «Настройки»", () => {
     // then
     expect(app.byId("setPobHint").textContent)
       .toBe("PoB не найден — укажи папку вручную");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: нет данных (источник: unavailable)");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
   });
 
   it("given сохранение настроек then шлёт обрезанные поля и числовой курс", async () => {
     const app = await createApp({
-      handlers: { "POST /api/settings": { ok: true, restart: false } },
+      handlers: {
+        "POST /api/settings": { ok: true, restart: false },
+        "GET /api/rates": { ok: true, rate: 215.5, source: "manual", updatedAt: null },
+      },
     });
     app.byId("setPobPath").value = "  C:/PoB  ";
     app.byId("setLeague").value = "  Standard  ";
@@ -491,11 +517,17 @@ describe("диалог «Настройки»", () => {
       divineRate: 215.5,
     });
     expect(app.byId("setStatus").textContent).toBe("сохранено");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 215.5 (источник: manual, обновлён: —)");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
   });
 
   it("given пустые поля и нечисловой курс then шлёт пустые строки и 0", async () => {
     const app = await createApp({
-      handlers: { "POST /api/settings": { ok: true, restart: true } },
+      handlers: {
+        "POST /api/settings": { ok: true, restart: true },
+        "GET /api/rates": { ok: true, rate: 215.5, source: "manual", updatedAt: null },
+      },
     });
     app.byId("setPobPath").value = "   ";
     app.byId("setLeague").value = "   ";
@@ -508,6 +540,9 @@ describe("диалог «Настройки»", () => {
     expect(app.requests.find((r) => r.url === "/api/settings" && r.method === "POST").body)
       .toEqual({ pobPath: "", league: "", divineRate: 0 });
     expect(app.byId("setStatus").textContent).toBe("сохранено, нужен перезапуск");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 215.5 (источник: manual, обновлён: —)");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
   });
 
   it("given сохранение не удалось then пишет «не сохранилось»", async () => {
@@ -520,6 +555,128 @@ describe("диалог «Настройки»", () => {
 
     // then
     expect(app.byId("setStatus").textContent).toBe("не сохранилось");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(0);
+  });
+
+  it.each([
+    [
+      "свежий кэш трейда",
+      { ok: true, rate: 150, source: "trade-exchange", updatedAt: "2026-12-14T12:00:00" },
+      "Авто-курс: 150 (источник: trade-exchange, обновлён: 2026-12-14T12:00:00)",
+    ],
+    [
+      "источник poe2scout",
+      { ok: true, rate: 123.5, source: "poe2scout", updatedAt: "2026-12-14T12:00:00+03:00" },
+      "Авто-курс: 123.5 (источник: poe2scout, обновлён: 2026-12-14T12:00:00+03:00)",
+    ],
+    [
+      "пустой updatedAt",
+      { ok: true, rate: 150, source: "trade-exchange", updatedAt: "" },
+      "Авто-курс: 150 (источник: trade-exchange, обновлён: —)",
+    ],
+    [
+      "updatedAt отсутствует",
+      { ok: true, rate: 150, source: "trade-exchange" },
+      "Авто-курс: 150 (источник: trade-exchange, обновлён: —)",
+    ],
+    [
+      "нулевой курс",
+      { ok: true, rate: 0, source: "unavailable", updatedAt: null },
+      "Авто-курс: нет данных (источник: unavailable)",
+    ],
+    [
+      "отрицательный курс",
+      { ok: true, rate: -1, source: "manual", updatedAt: null },
+      "Авто-курс: нет данных (источник: unavailable)",
+    ],
+    [
+      "ответ ok ложь",
+      { ok: false, rate: 10, source: "manual", updatedAt: null },
+      "Авто-курс: нет данных (источник: unavailable)",
+    ],
+  ])("given открытие настроек с курсом: %s then показывает строку по ответу", async (_name, rates, expected) => {
+    const app = await createApp({
+      handlers: {
+        "GET /api/settings": {
+          pobPath: "C:/PoB",
+          league: "Standard",
+          divineRate: 0,
+          pobAvailable: true,
+          effectivePob: "C:/Eff",
+        },
+        "GET /api/rates": rates,
+      },
+    });
+
+    // when
+    await app.click("btnSettings");
+
+    // then
+    expect(app.byId("setRatesHint").textContent).toBe(expected);
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(1);
+  });
+
+  it("given настройки открыты then успешное сохранение запрашивает курс заново и обновляет строку", async () => {
+    let rates = {
+      ok: true,
+      rate: 150,
+      source: "trade-exchange",
+      updatedAt: "2026-12-14T12:00:00",
+    };
+    const app = await createApp({
+      handlers: {
+        "GET /api/settings": {
+          pobPath: "C:/PoB",
+          league: "Standard",
+          divineRate: 0,
+          pobAvailable: true,
+          effectivePob: "C:/Eff",
+        },
+        "GET /api/rates": () => rates,
+        "POST /api/settings": { ok: true, restart: false },
+      },
+    });
+    await app.click("btnSettings");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 150 (источник: trade-exchange, обновлён: 2026-12-14T12:00:00)");
+    rates = { ok: true, rate: 215.5, source: "manual", updatedAt: null };
+
+    // when
+    await app.click("btnSettingsSave");
+
+    // then
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 215.5 (источник: manual, обновлён: —)");
+    expect(app.byId("setStatus").textContent).toBe("сохранено");
+    expect(app.requests.filter((r) => r.url === "/api/rates")).toHaveLength(2);
+  });
+
+  it("given ручной курс задан then авто-курс не перезаписывает поле ручного курса", async () => {
+    const app = await createApp({
+      handlers: {
+        "GET /api/settings": {
+          pobPath: "C:/PoB",
+          league: "Standard",
+          divineRate: 200,
+          pobAvailable: true,
+          effectivePob: "C:/Eff",
+        },
+        "GET /api/rates": {
+          ok: true,
+          rate: 150,
+          source: "trade-exchange",
+          updatedAt: "2026-12-14T12:00:00",
+        },
+      },
+    });
+
+    // when
+    await app.click("btnSettings");
+
+    // then
+    expect(app.byId("setDivineRate").value).toBe("200");
+    expect(app.byId("setRatesHint").textContent)
+      .toBe("Авто-курс: 150 (источник: trade-exchange, обновлён: 2026-12-14T12:00:00)");
   });
 });
 

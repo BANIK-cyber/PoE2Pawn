@@ -1,4 +1,4 @@
-"""Маршруты развития: измерения, дерево, экономика, советы и цены."""
+"""Маршруты развития: измерения, дерево, экономика, советы, курс (`/api/rates`) и цены."""
 from fastapi import APIRouter
 
 from .schemas import PricesRequest
@@ -25,6 +25,11 @@ def build_router(ctx) -> APIRouter:
     def get_economy():
         """Этап 3.1: сколько урона даёт апгрейд за свою цену."""
         return ctx.growth.economy()
+
+    @router.get("/api/rates")
+    def get_rates():
+        """Текущий курс Divine из настроек или кэша, без запроса в сеть."""
+        return {"ok": True, **ctx.rates.status()}
 
     @router.get("/api/advisor")
     def get_advisor(budget: float | None = None, currency: str = "divine", mode: str = "value"):

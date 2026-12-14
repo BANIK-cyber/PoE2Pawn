@@ -1,6 +1,8 @@
 """Тесты авто-курса Divine и фильтра резистов (без сети)."""
+import json
 import os
 import sys
+from datetime import datetime
 
 import pytest
 
@@ -26,6 +28,7 @@ class _Resp:
 
 
 from corepy.market import rates, trade  # noqa: E402
+from corepy.store import config  # noqa: E402
 
 # ---------- курс Divine ----------
 
@@ -68,7 +71,7 @@ def test_manual_rate_wins(monkeypatch):
 
     monkeypatch.setattr(rates, "fetch_rate", forbidden)
     assert rates.get_rate(manual_rate=42.0, league="League") == 42.0
-    assert rates.status(manual_rate=42.0)["source"] == "manual"
+    assert rates.status(manual_rate=42.0) == {"rate": 42.0, "source": "manual", "updatedAt": None}
 
 
 def test_rate_parses_trade_offers(monkeypatch):
@@ -122,6 +125,211 @@ def test_rate_write_cache_error_still_returns_rate(monkeypatch, tmp_path):
     monkeypatch.setattr(rates, "fetch_rate", lambda _league: (150.0, "test"))
 
     assert rates.get_rate(manual_rate=None, league="League") == 150.0
+
+
+# ---------- статус курса ----------
+
+FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
+CACHE_SAVED_AT = "2026-12-14T11:30:00"
+UNAVAILABLE = {"rate": 0, "source": "unavailable", "updatedAt": None}
+
+
+class _FrozenDateTime(datetime):
+    """datetime с замороженным now(): свежесть кэша не зависит от часа прогона."""
+
+    @classmethod
+    def now(cls):
+        return FIXED_NOW
+
+
+@pytest.fixture(autouse=True)
+def frozen_rate_datetime(monkeypatch):
+    monkeypatch.setattr(rates, "datetime", _FrozenDateTime)
+
+
+def _write_rate_cache(tmp_path, payload):
+    (tmp_path / "rate.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize("manual_rate", [None, 0, -5.0], ids=["none", "zero", "negative"])
+def test_status_nonpositive_manual_rate_uses_fresh_cache(tmp_path, manual_rate):
+    """Ручной курс None, 0 или отрицательный не важнее свежего кэша."""
+    _write_rate_cache(tmp_path, {
+        "rate": 150.0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    })
+
+    assert rates.status(manual_rate=manual_rate) == {
+        "rate": 150.0, "source": "trade-exchange", "updatedAt": CACHE_SAVED_AT,
+    }
+
+
+def test_status_manual_rate_overrides_cache_without_network(monkeypatch, tmp_path):
+    """Ручной положительный курс важнее свежего кэша; сеть и config не читаются."""
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("status не должен обращаться к сети или config")
+
+    monkeypatch.setattr(rates, "fetch_rate", forbidden)
+    monkeypatch.setattr(rates.requests, "post", forbidden)
+    monkeypatch.setattr(rates.requests, "get", forbidden)
+    monkeypatch.setattr(config, "load", forbidden)
+    monkeypatch.setattr(config, "detect_pob", forbidden)
+    _write_rate_cache(tmp_path, {
+        "rate": 150.0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    })
+
+    assert rates.status(manual_rate=42.0) == {
+        "rate": 42.0, "source": "manual", "updatedAt": None,
+    }
+
+
+@pytest.mark.parametrize(("cache", "expected"), [
+    pytest.param(
+        {"rate": 150.0, "source": "trade-exchange", "savedAt": "2026-12-14T11:30:00"},
+        {"rate": 150.0, "source": "trade-exchange", "updatedAt": "2026-12-14T11:30:00"},
+        id="trade-exchange",
+    ),
+    pytest.param(
+        {"rate": 90.0, "source": "poe2scout", "savedAt": "2026-12-14T10:00:01"},
+        {"rate": 90.0, "source": "poe2scout", "updatedAt": "2026-12-14T10:00:01"},
+        id="poe2scout-just-fresh",
+    ),
+    pytest.param(
+        {"rate": 100, "source": "poe2scout", "savedAt": "2026-12-14T11:30:00"},
+        {"rate": 100.0, "source": "poe2scout", "updatedAt": "2026-12-14T11:30:00"},
+        id="integer-rate-returned-as-float",
+    ),
+])
+def test_status_fresh_cache_reports_source_and_saved_at(monkeypatch, tmp_path, cache, expected):
+    """Свежий кэш с известным источником даёт курс, источник и сохранённое время."""
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("status не должен обращаться к сети или config")
+
+    monkeypatch.setattr(rates, "fetch_rate", forbidden)
+    monkeypatch.setattr(rates.requests, "post", forbidden)
+    monkeypatch.setattr(rates.requests, "get", forbidden)
+    monkeypatch.setattr(config, "load", forbidden)
+    monkeypatch.setattr(config, "detect_pob", forbidden)
+    _write_rate_cache(tmp_path, cache)
+
+    assert rates.status() == expected
+
+
+@pytest.mark.parametrize("cache", [
+    pytest.param({"rate": 100.0, "savedAt": CACHE_SAVED_AT}, id="missing"),
+    pytest.param({"rate": 100.0, "source": None, "savedAt": CACHE_SAVED_AT}, id="null"),
+    pytest.param({"rate": 100.0, "source": "", "savedAt": CACHE_SAVED_AT}, id="empty"),
+    pytest.param({"rate": 100.0, "source": "cache", "savedAt": CACHE_SAVED_AT}, id="legacy-cache"),
+    pytest.param({"rate": 100.0, "source": "unknown", "savedAt": CACHE_SAVED_AT}, id="unknown"),
+])
+def test_status_rejects_cache_without_known_source(tmp_path, cache):
+    """Кэш без source или с неизвестным source — unavailable для status, но get_rate его берёт."""
+    _write_rate_cache(tmp_path, cache)
+
+    assert rates.get_rate(manual_rate=None, league="League") == 100.0
+    assert rates.status() == UNAVAILABLE
+
+
+@pytest.mark.parametrize("cache_text", [
+    pytest.param(None, id="no-file"),
+    pytest.param("{не json", id="broken-json"),
+    pytest.param(json.dumps({
+        "rate": 80.0, "source": "poe2scout", "savedAt": "2026-12-14T10:00:00",
+    }), id="exactly-ttl-hours"),
+    pytest.param(json.dumps({
+        "rate": 80.0, "source": "poe2scout", "savedAt": "2026-12-14T09:00:00",
+    }), id="older-than-ttl"),
+    pytest.param(json.dumps({
+        "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="missing-rate"),
+    pytest.param(json.dumps({
+        "rate": 0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="zero-rate"),
+    pytest.param(json.dumps({
+        "rate": -5.0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="negative-rate"),
+    pytest.param(json.dumps({
+        "rate": "abc", "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="non-numeric-rate"),
+    pytest.param(json.dumps({
+        "rate": None, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="null-rate"),
+    pytest.param(json.dumps({
+        "rate": 100.0, "source": "trade-exchange",
+    }), id="missing-saved-at"),
+    pytest.param(json.dumps({
+        "rate": 100.0, "source": "trade-exchange", "savedAt": None,
+    }), id="null-saved-at"),
+    pytest.param(json.dumps({
+        "rate": 100.0, "source": "trade-exchange", "savedAt": "не дата",
+    }), id="unreadable-saved-at"),
+    pytest.param(json.dumps({
+        "rate": 100.0, "source": "trade-exchange", "savedAt": 123,
+    }), id="non-string-saved-at"),
+])
+def test_status_unavailable_for_missing_or_invalid_cache(tmp_path, cache_text):
+    """Нет файла, битый JSON, устаревший кэш или неполные поля — 0/unavailable/null."""
+    if cache_text is not None:
+        (tmp_path / "rate.json").write_text(cache_text, encoding="utf-8")
+
+    assert rates.status() == UNAVAILABLE
+
+
+@pytest.mark.parametrize("cache_text", [
+    pytest.param(None, id="no-file"),
+    pytest.param(json.dumps({
+        "rate": 80.0, "source": "poe2scout", "savedAt": "2026-12-14T09:00:00",
+    }), id="stale-file"),
+    pytest.param("{не json", id="broken-file"),
+])
+def test_status_ignores_memory_cache_without_valid_file(monkeypatch, tmp_path, cache_text):
+    """Свежий _cache в памяти не заменяет отсутствующий, устаревший или битый файл."""
+    monkeypatch.setattr(rates, "_cache", {
+        "rate": 150.0, "saved": FIXED_NOW, "source": "trade-exchange",
+    })
+    if cache_text is not None:
+        (tmp_path / "rate.json").write_text(cache_text, encoding="utf-8")
+
+    assert rates.status() == UNAVAILABLE
+
+
+def test_status_prefers_fresh_file_over_memory_cache(monkeypatch, tmp_path):
+    """Свежий файл важнее другого значения _cache в памяти."""
+    memory = {"rate": 999.0, "saved": FIXED_NOW, "source": "poe2scout"}
+    monkeypatch.setattr(rates, "_cache", memory)
+    _write_rate_cache(tmp_path, {
+        "rate": 150.0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    })
+
+    assert rates.status() == {
+        "rate": 150.0, "source": "trade-exchange", "updatedAt": CACHE_SAVED_AT,
+    }
+    assert rates._cache == memory
+
+
+@pytest.mark.parametrize("cache_text", [
+    pytest.param(None, id="no-file"),
+    pytest.param(json.dumps({
+        "rate": 150.0, "source": "trade-exchange", "savedAt": CACHE_SAVED_AT,
+    }), id="fresh-file"),
+    pytest.param(json.dumps({
+        "rate": 80.0, "source": "poe2scout", "savedAt": "2026-12-14T09:00:00",
+    }), id="stale-file"),
+    pytest.param("{не json", id="broken-file"),
+])
+def test_status_does_not_write_cache_or_change_memory(monkeypatch, tmp_path, cache_text):
+    """status только читает: файл кэша и _cache в памяти остаются прежними."""
+    sentinel = {"rate": None, "saved": None, "source": "sentinel"}
+    monkeypatch.setattr(rates, "_cache", sentinel)
+    cache_path = tmp_path / "rate.json"
+    if cache_text is not None:
+        cache_path.write_text(cache_text, encoding="utf-8")
+    before = cache_path.read_text(encoding="utf-8") if cache_path.exists() else None
+
+    rates.status()
+
+    after = cache_path.read_text(encoding="utf-8") if cache_path.exists() else None
+    assert after == before
+    assert rates._cache == sentinel
 
 
 def test_fetch_trade_fetches_listed_ids(monkeypatch):
@@ -268,8 +476,6 @@ def test_candidates_include_res_filter():
 
 def test_trade_query_contains_pseudo_resistance():
     """Фильтр резистов реально попадает в запрос трейда."""
-    import json
-
     query = json.loads(trade.build_query({
         "cat": "accessory.ring",
         "stats": [
@@ -282,8 +488,6 @@ def test_trade_query_contains_pseudo_resistance():
 
 
 def test_trade_query_without_resistance_filter():
-    import json
-
     query = json.loads(trade.build_query({
         "cat": "accessory.ring",
         "stats": [{"text": "#% increased Cast Speed", "min": 15}],

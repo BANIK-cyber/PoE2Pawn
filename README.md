@@ -18,24 +18,47 @@ run-ui.cmd
 `uvicorn corepy.main:app`.
 
 Требуется:
-- Python с `fastapi`, `uvicorn[standard]`, `requests`, `pytest`;
-- для тестов HTTP-слоя ещё `httpx`;
+- для работы: Python 3.12, `fastapi`, `uvicorn[standard]`, `requests`;
+- для тестов Python: `pytest`, `httpx`, `requirements-dev.txt` (`coverage`, `pytest-cov`, `ruff`);
+- для JS-тестов: Node.js/npm (в рантайме UI и exe не нужны);
 - установленный Path of Building (PoE 2) — ядро вызывает его Lua напрямую.
+  Без PoB `/api/status` работает, а расчётные ручки сообщают об ошибке PoB.
+
+После правок `ui-web`/Python в exe нужна пересборка; в dev-режиме UI виден
+после перезагрузки страницы.
 
 ## Горячая клавиша
 
-`run-ui.cmd` поднимает ещё и фоновый процесс с глобальным хоткеем
-**Ctrl+Shift+D**:
+`run-ui.cmd` поднимает ещё и фоновый процесс с глобальными хоткеями
+`corepy.hotkey_app`:
 
 1. в игре навести на предмет и нажать **Ctrl+C**;
-2. нажать **Ctrl+Shift+D**;
+2. нажать **Ctrl+Shift+D** (предмет);
 3. поверх игры появится бейдж с вердиктом и двумя причинами.
 
-Если в буфере не предмет — оверлей так и скажет. Свой хоткей:
+Если в буфере не предмет — оверлей так и скажет. Ещё хоткеи: **Ctrl+Shift+O** —
+оверлей, **Ctrl+Shift+P** — закрепление. Своего хоткея через аргумент командной
+строки нет: аргументы не разбираются.
 
-```
-python -m corepy.hotkey_app alt+d
-```
+## Настройки, `config.json` и курс Divine
+
+`config.json` читается слоями: `defaults` → упакованный → пользовательский.
+Оба ключа `pobPath`/`pobDir` понимает `corepy/store/config.py`: пользовательский
+слой проверяется раньше упакованного; внутри слоя непустой `pobPath` важнее
+`pobDir`; поэтому пользовательский `pobDir` важнее упакованного `pobPath`.
+При любом сохранении пишется канонический `pobPath`, а `pobDir` переносится
+и удаляется из пользовательского файла. Запись идёт только в пользовательскую
+папку (`WRITABLE`, в exe — `userdata`), упакованный `config.json` не изменяется;
+есть межпроцессная блокировка `config.lock`. Чужие и незнакомые ключи (например,
+`triggerMin`/`triggerMax`) сохраняются: их читает Combat, но через API/UI они не
+редактируются. Явный `pobPath: null` или `""` в `POST /api/settings` очищает
+пользовательское значение.
+
+Курс Divine для интерфейса отдаёт `GET /api/rates` с ответом
+`{ok, rate, source, updatedAt}`; `source` — `manual`, `trade-exchange`,
+`poe2scout` или `unavailable`. Сеть и конфиг ручка не трогает: ручной `divineRate`
+важнее кэша. В диалоге настроек строка `#setRatesHint` показывает «Авто-курс: …»
+при открытии и после сохранения; ручной курс важнее автоматического.
 
 ## Архитектура
 
@@ -51,37 +74,68 @@ Lua (PoB)  →  Python-ядро (corepy, FastAPI)  →  веб-UI (ui-web)  → 
 ## Эндпоинты
 
 ```
-GET  /api/status                  — живость и путь к билду
-GET  /api/build                   — класс, статы, слоты, основной скилл
-GET  /api/advice                  — капы, пул, проблемы
-GET  /api/plan                    — план закупки
-GET  /api/analyze                 — «почему умираю / почему нет урона»
-GET  /api/dev                     — что даст мод/гем/поддержка (через PoB)
-GET  /api/tree                    — узлы дерева (замер каждого)
-POST /api/item                    — предмет из текста + вердикт
-POST /api/ref                     — сравнение с эталоном (код или путь)
-POST /api/prices                  — цены трейда (кэш на час)
-POST /api/import                  — загрузить билд по коду или пути
-GET  /api/history, POST /api/switch
+GET /api/status                  — живость ядра, {ok, engine, parser}
+GET /api/debug-paths             — пути данных и проба записи
+GET /api/debug-pob               — диагностика движка PoB
+GET /api/settings                — текущие настройки
+POST /api/settings                — сохранить настройки (pobPath, league, divineRate)
+GET /api/log                     — хвост журнала
 POST /api/rebuild                 — пересобрать базы и камни из PoB
 POST /api/overlay                 — показать бейдж поверх игры
-/  /app.js  /js/*.js  /styles.css  /assets/currency/*.png
+GET /api/overlay/settings        — настройки оверлея
+POST /api/overlay/settings        — переключить оверлей и закрепление
+GET /api/build                   — класс, статы, слоты, основной скилл
+GET /api/advice                  — капы, пул, проблемы
+GET /api/plan                    — план закупки
+GET /api/analyze                 — «почему умираю / почему нет урона»
+GET /api/moves                   — что конкретно сделать
+POST /api/import                  — загрузить билд по коду или пути
+GET /api/history                 — история билдов
+POST /api/switch                  — переключить билд
+POST /api/reload                  — перечитать билд и сбросить кэши
+POST /api/item                    — предмет из текста + вердикт
+POST /api/is-item                 — проверить, предмет ли это
+POST /api/compare-items           — сравнить два предмета
+GET /api/applied                 — виртуально надетые предметы
+POST /api/apply                   — надеть предмет виртуально
+POST /api/unapply                 — снять виртуальный предмет
+GET /api/dev                     — что даст мод/гем/поддержка (через PoB)
+GET /api/tree                    — узлы дерева (замер каждого)
+GET /api/steps                   — пошаговый план
+GET /api/economy                 — экономика апгрейдов
+GET /api/rates                   — курс Divine {ok, rate, source, updatedAt}
+GET /api/advisor                 — советник по бюджету
+GET /api/doctor                  — Build Doctor
+POST /api/prices                  — цены трейда (кэш на час)
+POST /api/compare                 — сравнение с эталоном (XML)
+POST /api/whatif                  — примерка изменений
+POST /api/ref                     — сравнение с эталоном (код или путь)
+GET /                            — index.html
+GET /app.js                      — точка входа ES-модулей страницы
+GET /js/{name}.js                — модули ui-web/js/
+GET /styles.css                  — стили
+GET /assets/currency/{name}      — иконки валют
 ```
 
+Итого: 36 API + 5 статич. = 41 маршрут.
+
 ## Структура
+
+Пакеты ядра: `corepy/web/`, `corepy/app/`, `corepy/calc/`, `corepy/engine/`,
+`corepy/market/`, `corepy/store/`, `corepy/desktop/`; страница: `ui-web/js/`.
 
 ```
 corepy/          Python-ядро (FastAPI + логика)
   main.py        точка сборки приложения: create_app, lifespan, обработчик ошибок
-  web/           HTTP-слой: роутеры и схемы запросов (35 API + 5 статических маршрутов)
+  web/           HTTP-слой: роутеры и схемы запросов (36 API + 5 статических маршрутов)
     schemas.py     Pydantic-модели входящих запросов
-    routes_system.py  /api/status, /api/settings, /api/log, /api/rebuild
+    routes_system.py  /api/status, /api/settings, /api/log, /api/rebuild, /api/debug-paths, /api/debug-pob
     routes_overlay.py /api/overlay и его настройки
     routes_build.py   /api/build, /api/advice, /api/plan, /api/import, ...
     routes_items.py   /api/item, /api/apply, /api/applied, ...
-    routes_growth.py  /api/dev, /api/tree, /api/advisor, /api/doctor, ...
+    routes_growth.py  /api/dev, /api/tree, /api/advisor, /api/doctor, /api/rates, ...
     routes_compare.py /api/compare, /api/whatif, /api/ref
-    routes_static.py  /, /app.js, /js/*.js, /styles.css, /assets/currency/*
+    routes_static.py  /, /app.js, /js/{name}.js, /styles.css, /assets/currency/{name}
   desktop/       запуск, окна, оверлей и хоткей
     launcher.py    запуск ядра, окна и хоткея
     native_window.py нативное окно на WebView2
@@ -95,7 +149,7 @@ corepy/          Python-ядро (FastAPI + логика)
     context.py     AppContext и create_context()
     session.py     BuildSession: текущий и эффективный билд
     cache.py       HeavyCache: кэш тяжёлых расчётов
-    rates.py       курс Divine и лига
+    rates.py       курс Divine и лига (RatesService)
     settings.py    настройки пользователя
     builds.py      билд: показ, импорт, история, переключение
     items.py       предметы: разбор, сравнение, виртуальная примерка
@@ -122,7 +176,7 @@ corepy/          Python-ядро (FastAPI + логика)
     applied.py     XML-часть виртуально надетых предметов
   store/         слой хранения
     paths.py     пути к данным (билды, кэши, логи)
-    config.py    чтение и запись config.json
+    config.py    единственный владелец config.json: слои, pobPath/pobDir, миграция, config.lock
     applog.py    журнал приложения
     history.py   хранение истории билдов
     applied.py   хранение applied.json (виртуально надетые предметы)
@@ -131,29 +185,54 @@ corepy/          Python-ядро (FastAPI + логика)
     pob.py       мост к PoB (через tools/pob_calc.py)
   market/
     trade.py     трейд и цены
-    rates.py     курс Divine
+    rates.py     курс Divine (get_rate, status)
 ui-web/          интерфейс: index.html, app.js (точка входа ES-модулей страницы),
                  js/ (16 модулей: api, ui, state, browser, tabs, build, analysis,
                  dev, plan, prices, ref, compare, item, dialogs, overlay, demo),
                  styles.css
 tools/           pob_calc.py (Lua-мост), fetch_currency.py,
                  fetch_mods.py (dev-скрипт на corepy.calc.parser)
-tests/           pytest для ядра
+tests/           pytest для ядра и HTTP-слоя
+tests-js/        JS-тесты Vitest/jsdom
+package.json, package-lock.json, vitest.config.mjs — настройка JS-тестов
+requirements-dev.txt — pytest, httpx, coverage, pytest-cov, ruff
+docs/            документация, в т.ч. docs/КАК_ЧИТАТЬ_КОД.md и docs/diagrams/PoE2Pawn.drawio
 assets/currency/ официальные иконки валют из CDN PoE
 data/            базы предметов, камни, id статов трейда
 ```
 
 ## Тесты
 
+Из корня проекта:
+
 ```
+# Python-тесты ядра и HTTP-слоя (офлайн, без сети, PoB и данных оператора)
 python -m pytest tests -q
+
+# JS-тесты Vitest/jsdom (Node.js нужен только для них)
+npm.cmd ci          # один раз, если нет node_modules
+npm.cmd test
+npm.cmd run coverage
+
+# линтер Ruff: правила в pyproject.toml
+python -m ruff check corepy tools tests
+# только изменённые строки (скрипт лежит в репозитории скилов, не в проекте)
+python "<путь к skills>\проекты\scripts\ruff_diff.py" --repo <репозиторий> --base <SHA>
+
+# покрытие Python
+python -m coverage run --branch -m pytest tests
+python -m coverage report -m
 ```
 
-18 проверок: ядро (разбор предметов, билд, диагностика, вердикт, форматирование)
-и HTTP-слой (все основные эндпоинты, статика, иконки).
+На входе этапа 3.3 — 1183 Python-теста и 271 JS-тест; число растёт с каждым
+этапом, актуальное печатают команды. Python-тесты проверяют ядро и HTTP-слой,
+включая golden-снимки и контракты всех 41 маршрута. JS-тесты — модули `ui-web/js/`,
+покрытие JS — 100% по 17 файлам (`ui-web/app.js` и 16 модулей). Node.js, Vitest
+и jsdom — только для тестов, в runtime UI и exe они не входят.
 
 ## Скорость
 
+Числа в таблице — замер до переписывания, на этапе 3.3 не перепроверялся.
 `/api/dev` считает варианты параллельно в пуле процессов — каждый процесс один раз
 загружает PoB, дальше переиспользует его:
 
@@ -162,8 +241,8 @@ python -m pytest tests -q
 | первый вызов | ~15 с | 8,3 с |
 | повторный | ~15 с | 2,1 с |
 
-Покрыто: разбор предметов (включая нормальные и не-предметы), русский клиент,
-плохие строки, округление как в PowerShell, загрузка билда, диагностика, вердикт.
+Покрытие: `pytest` (ядро, golden-снимки, контракты 41 маршрута), JS-тесты Vitest,
+100% JS и 100% нового/изменённого Python.
 
 ## Бэкап в GitHub
 

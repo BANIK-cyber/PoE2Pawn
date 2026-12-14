@@ -212,3 +212,115 @@ def test_main_has_no_transitional_divine_rate():
     from corepy import main as mainmod
 
     assert not hasattr(mainmod, "_divine_rate")
+
+
+# ---------- статус курса ----------
+
+STATUS_RESULT = {
+    "rate": 137.5,
+    "source": "poe2scout",
+    "updatedAt": "2026-12-14T11:30:00",
+}
+UNAVAILABLE_STATUS = {"rate": 0, "source": "unavailable", "updatedAt": None}
+
+
+class FakeRatesStatus(FakeRates):
+    """Market-курс со status: запоминает manual_rate и не ходит в сеть."""
+
+    def __init__(self, result):
+        super().__init__(0.0)
+        self.status_result = result
+        self.status_calls = []
+
+    def get_rate(self, *_args, **_kwargs):
+        raise AssertionError("status не должен вызывать get_rate")
+
+    def status(self, manual_rate=None):
+        self.status_calls.append(manual_rate)
+        return self.status_result
+
+
+def _status_service(config, result=None):
+    rates = FakeRatesStatus(STATUS_RESULT if result is None else result)
+    trade = SimpleNamespace(DEFAULT_LEAGUE="Default League")
+    return RatesService(config=config, rates=rates, trade=trade), rates
+
+
+@pytest.mark.parametrize(
+    ("cfg", "expected_manual"),
+    [
+        pytest.param({}, None, id="missing"),
+        pytest.param({"divineRate": None}, None, id="null"),
+        pytest.param({"divineRate": 0}, None, id="zero"),
+        pytest.param({"divineRate": -5.0}, None, id="negative"),
+        pytest.param({"divineRate": "abc"}, None, id="non-numeric-string"),
+        pytest.param({"divineRate": {"bad": 1}}, None, id="non-numeric-type"),
+        pytest.param({"divineRate": 42}, 42.0, id="integer"),
+        pytest.param({"divineRate": "42.5"}, 42.5, id="numeric-string"),
+    ],
+)
+def test_status_passes_manual_rate_from_passed_cfg(cfg, expected_manual):
+    """Ручной divineRate уходит в market.rates.status; пустое и нечисловое — None."""
+    config = FakeConfig({"divineRate": 999})
+    service, rates = _status_service(config)
+
+    result = service.status(cfg=cfg)
+
+    assert result == STATUS_RESULT
+    assert config.load_calls == 0
+    assert rates.status_calls == [expected_manual]
+
+
+def test_status_loads_config_once_and_returns_market_status_as_is():
+    """Без cfg настройки читаются один раз, словарь market.rates.status — как есть."""
+    config = FakeConfig({"divineRate": 42})
+    service, rates = _status_service(config)
+
+    result = service.status()
+
+    assert result is rates.status_result
+    assert set(result) == {"rate", "source", "updatedAt"}
+    assert config.load_calls == 1
+    assert rates.status_calls == [42.0]
+
+
+def test_status_returns_unavailable_without_manual_rate():
+    """Пустой конфиг передаёт manual_rate=None и не переупаковывает unavailable."""
+    service, rates = _status_service(FakeConfig({}), result=UNAVAILABLE_STATUS)
+
+    result = service.status()
+
+    assert result is UNAVAILABLE_STATUS
+    assert rates.status_calls == [None]
+
+
+def test_status_does_not_call_other_rate_methods_or_network(monkeypatch):
+    """status не зовёт divine_rate/get_rate/league/rate_and_league и сеть."""
+    service, rates = _status_service(FakeConfig({"divineRate": 42}))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("status не должен вызывать другие методы курса и сеть")
+
+    for name in ("divine_rate", "league", "rate_and_league"):
+        monkeypatch.setattr(service, name, forbidden)
+    monkeypatch.setattr(market_rates, "get_rate", forbidden)
+    monkeypatch.setattr(market_rates, "fetch_rate", forbidden)
+    monkeypatch.setattr(market_rates.requests, "get", forbidden)
+    monkeypatch.setattr(market_rates.requests, "post", forbidden)
+
+    result = service.status()
+
+    assert result is rates.status_result
+    assert rates.status_calls == [42.0]
+
+
+def test_rates_service_constructor_accepts_config_rates_and_trade():
+    """Конструктор RatesService по-прежнему принимает config, rates и trade."""
+    config = FakeConfig({})
+    rates = FakeRatesStatus(STATUS_RESULT)
+    trade = SimpleNamespace(DEFAULT_LEAGUE="Default League")
+
+    service = RatesService(config=config, rates=rates, trade=trade)
+
+    assert service.league() == "Default League"
+    assert config.load_calls == 1

@@ -3,6 +3,15 @@ import { el, esc } from "./ui.js";
 import { state } from "./state.js";
 import { reloadPage } from "./browser.js";
 
+// Строка авто-курса в настройках. Ручной курс приоритетнее, поэтому его источник
+// (manual) и время обновления приходят с сервера вместе со значением.
+async function showRatesHint() {
+  const r = await api("/api/rates");
+  el("setRatesHint").textContent = r.ok && r.rate > 0
+    ? `Авто-курс: ${r.rate} (источник: ${r.source}, обновлён: ${r.updatedAt || "—"})`
+    : "Авто-курс: нет данных (источник: unavailable)";
+}
+
 export async function openSettings() {
   const r = await api("/api/settings");
   el("setPobPath").value = r.pobPath || r.effectivePob || "";
@@ -13,6 +22,7 @@ export async function openSettings() {
     : `PoB не найден${r.pobError ? ": " + r.pobError : ""} — укажи папку вручную`;
   el("setStatus").textContent = "";
   el("dlgSettings").showModal();
+  await showRatesHint();
 }
 
 export async function maybeWelcome() {
@@ -111,6 +121,7 @@ export function setupDialogs() {
     });
     if (!r.ok) { el("setStatus").textContent = "не сохранилось"; return; }
     el("setStatus").textContent = r.restart ? "сохранено, нужен перезапуск" : "сохранено";
+    await showRatesHint();
   });
 
   // ---- первый запуск ----

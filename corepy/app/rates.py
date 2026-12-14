@@ -38,6 +38,22 @@ class RatesService:
             cfg = self._config.load()
         return cfg.get("league") or self._trade.DEFAULT_LEAGUE
 
+    def status(self, cfg=None) -> dict:
+        """Текущий курс для показа: без сети, только ручной курс или кэш.
+
+        Ручной divineRate из настроек важнее кэша; остальное — состояние
+        курса из домена. ``cfg`` можно передать, чтобы не читать настройки
+        повторно и не обращаться к файлу.
+        """
+        if cfg is None:
+            cfg = self._config.load()
+        try:
+            value = float(cfg.get("divineRate") or 0)
+        except (TypeError, ValueError):
+            value = 0
+        manual = value if value > 0 else None
+        return self._rates.status(manual_rate=manual)
+
     def rate_and_league(self, cfg=None) -> tuple[float, str]:
         if cfg is None:
             cfg = self._config.load()

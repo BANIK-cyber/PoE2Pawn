@@ -1,6 +1,8 @@
 """Unit-тесты SettingsService: настройки и диагностика PoB без FastAPI и сети."""
 from types import SimpleNamespace
 
+import pytest
+
 # Сервис настроек сценарного слоя.
 from corepy.app.settings import SettingsService
 
@@ -234,6 +236,92 @@ def test_update_without_changes_saves_empty_changes_and_logs():
         "ok": True,
         "pobPath": "/old",
         "league": "Old League",
+        "restart": False,
+        "effectivePob": None,
+    }
+
+
+def test_update_explicit_none_pob_path_discards_without_set_flag():
+    config = FakeConfig(cfg={"pobPath": "/old", "league": "Old League"})
+    engine = FakeEngine(configured="/old")
+    log = FakeLog()
+    service = _service(config=config, engine=engine, applog=log)
+
+    result = service.update(pob_path=None)
+
+    assert config.saved_changes == [{}]
+    assert engine.configured_calls == 1
+    assert log.lines == ["настройки: pobPath=/old league=Old League"]
+    assert result == {
+        "ok": True,
+        "pobPath": "/old",
+        "league": "Old League",
+        "restart": False,
+        "effectivePob": None,
+    }
+
+
+@pytest.mark.parametrize("pob_path", [None, ""], ids=["null", "empty"])
+def test_update_pob_path_set_discards_pob_path_and_does_not_restart(pob_path):
+    config = FakeConfig(cfg={"pobPath": "/old", "league": "Old League"})
+    engine = FakeEngine(configured="/old")
+    log = FakeLog()
+    service = _service(config=config, engine=engine, applog=log)
+
+    result = service.update(pob_path=pob_path, pob_path_set=True)
+
+    assert config.saved_changes == [{"pobPath": None}]
+    assert config.cfg == {"league": "Old League"}
+    assert engine.configured_calls == 1
+    assert log.lines == ["настройки: pobPath=None league=Old League"]
+    assert result == {
+        "ok": True,
+        "pobPath": None,
+        "league": "Old League",
+        "restart": False,
+        "effectivePob": None,
+    }
+
+
+def test_update_pob_path_set_saves_new_path_and_restarts():
+    config = FakeConfig(cfg={"pobPath": "/old", "league": "Old League"})
+    engine = FakeEngine(configured="/old")
+    log = FakeLog()
+    service = _service(config=config, engine=engine, applog=log)
+
+    result = service.update(pob_path="/new", pob_path_set=True)
+
+    assert config.saved_changes == [{"pobPath": "/new"}]
+    assert config.cfg == {"pobPath": "/new", "league": "Old League"}
+    assert engine.configured_calls == 1
+    assert log.lines == ["настройки: pobPath=/new league=Old League"]
+    assert result == {
+        "ok": True,
+        "pobPath": "/new",
+        "league": "Old League",
+        "restart": True,
+        "effectivePob": None,
+    }
+
+
+def test_update_pob_path_set_with_league_discards_pob_path_and_saves_league():
+    config = FakeConfig(
+        cfg={"pobPath": "/old", "league": "Old League", "divineRate": 5.0}
+    )
+    engine = FakeEngine(configured="/old")
+    log = FakeLog()
+    service = _service(config=config, engine=engine, applog=log)
+
+    result = service.update(league="New League", pob_path_set=True)
+
+    assert config.saved_changes == [{"pobPath": None, "league": "New League"}]
+    assert config.cfg == {"league": "New League", "divineRate": 5.0}
+    assert engine.configured_calls == 1
+    assert log.lines == ["настройки: pobPath=None league=New League"]
+    assert result == {
+        "ok": True,
+        "pobPath": None,
+        "league": "New League",
         "restart": False,
         "effectivePob": None,
     }

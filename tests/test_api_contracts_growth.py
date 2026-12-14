@@ -8,7 +8,9 @@ import base64
 import hashlib
 import json
 import zlib
+from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +21,7 @@ from corepy.calc import dev as devmod
 from corepy.calc import economy as economymod
 from corepy.engine import pob as pobmod
 from corepy.main import app
+from corepy.market import rates as market_rates
 from corepy.store import paths
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
@@ -967,3 +970,133 @@ def test_ref_errors_without_build_or_valid_source(client, monkeypatch, tmp_path)
     no_build = client.post("/api/ref", json={"path": str(tmp_path / "missing.xml")})
     assert no_build.status_code == 200
     assert no_build.json() == {"ok": False, "error": "текущий билд не загружен"}
+
+
+# ---------- /api/rates ----------
+
+@pytest.fixture
+def rate_dirs(tmp_path, monkeypatch):
+    """Временные BUNDLE/WRITABLE и пустой memory-кэш курса для /api/rates."""
+    bundle = tmp_path / "bundle"
+    writable = tmp_path / "writable"
+    bundle.mkdir()
+    writable.mkdir()
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+    monkeypatch.setattr(
+        market_rates, "_cache", {"rate": None, "saved": None, "source": None}
+    )
+    return SimpleNamespace(
+        writable=writable,
+        cache_path=writable / "data" / "divine-rate.json",
+    )
+
+
+def _forbid_rate_network(monkeypatch):
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("GET /api/rates не должен ходить в сеть")
+
+    monkeypatch.setattr(market_rates, "fetch_rate", forbidden)
+    monkeypatch.setattr(market_rates, "get_rate", forbidden)
+    monkeypatch.setattr(market_rates.requests, "get", forbidden)
+    monkeypatch.setattr(market_rates.requests, "post", forbidden)
+
+
+def _write_rate_config(writable, cfg):
+    (writable / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
+
+
+def test_rates_contract_manual_rate(client, monkeypatch, rate_dirs):
+    """Ручной divineRate из настроек важнее кэша и сети."""
+    _write_rate_config(rate_dirs.writable, {"divineRate": 42.5})
+    _forbid_rate_network(monkeypatch)
+
+    response = client.get("/api/rates")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ok": True,
+        "rate": 42.5,
+        "source": "manual",
+        "updatedAt": None,
+    }
+    assert not rate_dirs.cache_path.exists()
+
+
+@pytest.mark.parametrize("source", ["trade-exchange", "poe2scout"])
+def test_rates_contract_fresh_cache_reports_source_and_saved_at(
+    client, monkeypatch, rate_dirs, source
+):
+    """Свежий кэш без ручного курса отдаёт source и updatedAt=savedAt."""
+    saved_at = datetime.now().isoformat()
+    rate_dirs.cache_path.parent.mkdir(parents=True)
+    rate_dirs.cache_path.write_text(
+        json.dumps({"rate": 150.0, "source": source, "savedAt": saved_at}),
+        encoding="utf-8",
+    )
+    _write_rate_config(rate_dirs.writable, {"league": "Test League"})
+    _forbid_rate_network(monkeypatch)
+    before = rate_dirs.cache_path.read_text(encoding="utf-8")
+
+    response = client.get("/api/rates")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ok": True,
+        "rate": 150.0,
+        "source": source,
+        "updatedAt": saved_at,
+    }
+    assert rate_dirs.cache_path.read_text(encoding="utf-8") == before
+
+
+@pytest.mark.parametrize(
+    "cache_case",
+    ["no-file", "stale", "broken-json", "without-source", "unknown-source"],
+)
+def test_rates_contract_unavailable(client, monkeypatch, rate_dirs, cache_case):
+    """Без ручного курса и надёжного кэша — 200 с нулём и unavailable."""
+    _write_rate_config(rate_dirs.writable, {"league": "Test League"})
+    payload = None
+    if cache_case == "stale":
+        payload = {
+            "rate": 150.0,
+            "source": "trade-exchange",
+            "savedAt": (datetime.now() - timedelta(hours=3)).isoformat(),
+        }
+    elif cache_case == "broken-json":
+        payload = "{не json"
+    elif cache_case == "without-source":
+        payload = {"rate": 150.0, "savedAt": datetime.now().isoformat()}
+    elif cache_case == "unknown-source":
+        payload = {
+            "rate": 150.0,
+            "source": "unknown",
+            "savedAt": datetime.now().isoformat(),
+        }
+    if payload is not None:
+        rate_dirs.cache_path.parent.mkdir(parents=True)
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        rate_dirs.cache_path.write_text(text, encoding="utf-8")
+    _forbid_rate_network(monkeypatch)
+    before = (
+        rate_dirs.cache_path.read_text(encoding="utf-8")
+        if rate_dirs.cache_path.exists()
+        else None
+    )
+
+    response = client.get("/api/rates")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "ok": True,
+        "rate": 0,
+        "source": "unavailable",
+        "updatedAt": None,
+    }
+    after = (
+        rate_dirs.cache_path.read_text(encoding="utf-8")
+        if rate_dirs.cache_path.exists()
+        else None
+    )
+    assert after == before

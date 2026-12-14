@@ -697,9 +697,9 @@ def test_rates_status_does_not_call_network(monkeypatch):
 
     monkeypatch.setattr(rates, "fetch_rate", fail)
     cached = rates.status()
-    assert set(cached) == {"rate", "source"}
+    assert set(cached) == {"rate", "source", "updatedAt"}
     assert cached["rate"] >= 0
-    assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual"}
+    assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual", "updatedAt": None}
 
 
 UI_WEB = ROOT / "ui-web"
@@ -1099,7 +1099,7 @@ def test_route_handlers_are_defined_only_in_web_route_modules():
     api_files = {f"corepy/web/{name}.py" for name in WEB_API_ROUTE_MODULES}
     static_files = {f"corepy/web/{name}.py" for name in WEB_ROUTE_MODULES if name not in WEB_API_ROUTE_MODULES}
     assert set(handlers) == api_files | static_files
-    assert sum(len(handlers[file]) for file in api_files) == 35
+    assert sum(len(handlers[file]) for file in api_files) == 36
     assert sum(len(handlers[file]) for file in static_files) == 5
 
 
@@ -1111,6 +1111,16 @@ def test_js_route_is_defined_only_in_web_static_module():
         if isinstance(node, ast.Constant) and node.value == "/js/{name}.js"
     }
     assert users == {"corepy/web/routes_static.py"}
+
+
+def test_rates_route_is_defined_only_in_web_growth_module():
+    users = {
+        _relative(path)
+        for path in _py_files(CORE)
+        for node in ast.walk(_tree(path))
+        if isinstance(node, ast.Constant) and node.value == "/api/rates"
+    }
+    assert users == {"corepy/web/routes_growth.py"}
 
 
 def test_web_models_are_only_fourteen_request_schemas():
