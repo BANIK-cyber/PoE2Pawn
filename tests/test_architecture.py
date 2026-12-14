@@ -233,11 +233,11 @@ def test_tools_gen_gems_removed():
 
 
 def test_rebuild_sources_have_no_subprocess_or_hardcoded_pob():
-    import corepy.main as mainmod
+    from corepy.app import system as systemmod
 
     sources = {
         "corepy/calc/baserebuild.py": (CORE / "calc" / "baserebuild.py").read_text(encoding="utf-8"),
-        "corepy/main.py:post_rebuild": inspect.getsource(mainmod.post_rebuild),
+        "corepy/app/system.py:SystemService.rebuild": inspect.getsource(systemmod.SystemService.rebuild),
     }
     tokens = ("subprocess", "gen-gems", "POB_DIR", "PathOfBuilding", "rebuild_all")
     for where, source in sources.items():

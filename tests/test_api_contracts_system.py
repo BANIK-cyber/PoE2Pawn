@@ -15,10 +15,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
+from corepy.calc import baserebuild, parser
+from corepy.calc import dev as devmod
 from corepy.engine import pob as pobmod
 from corepy.main import app
+from corepy.store import applog, paths
 from corepy.store import config as settingsmod
-from corepy.store import paths
+from corepy.store import datasets as datasetsmod
 
 # Служебные маршруты FastAPI не входят в реестр проекта.
 SERVICE_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
@@ -290,7 +293,7 @@ def test_debug_pob_returns_lua_types_when_engine_answers(client, monkeypatch):
         "lua_types": "function/table/function",
     }
 
-    monkeypatch.setattr(mainmod.pobmod, "diagnostics", lambda: dict(expected))
+    monkeypatch.setattr(pobmod, "diagnostics", lambda: dict(expected))
     r = client.get("/api/debug-pob")
     assert r.status_code == 200
     assert r.json() == expected
@@ -354,14 +357,14 @@ def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):
     def fake_subprocess_run(*_args, **_kwargs):
         raise AssertionError("subprocess не должен запускаться при пересборке")
 
-    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
-    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
-    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
     monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
-    mainmod.parser._db_cache = {"stale": True}
-    mainmod.devmod._gems = {"stale": True}
+    parser._db_cache = {"stale": True}
+    devmod._gems = {"stale": True}
     calls.clear()
 
     r = client.post("/api/rebuild")
@@ -382,8 +385,8 @@ def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):
     assert ("parse_bases", pob_dir) in calls
     assert ("write_bases", bases) in calls
     assert ("write_gems", gems) in calls
-    assert mainmod.parser._db_cache is None
-    assert mainmod.devmod._gems is None
+    assert parser._db_cache is None
+    assert devmod._gems is None
 
 
 @pytest.mark.parametrize(
@@ -391,6 +394,7 @@ def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):
     [
         "configured_path_none",
         "configured_path_empty",
+        "configured_path_raises",
         "parse_bases",
         "gems",
     ],
@@ -410,6 +414,8 @@ def test_rebuild_returns_data_error_in_json(client, monkeypatch, isolated_writab
             return None
         if failure == "configured_path_empty":
             return ""
+        if failure == "configured_path_raises":
+            raise RuntimeError("путь PoB недоступен")
         return pob_dir
 
     def fake_parse_bases(path):
@@ -432,15 +438,15 @@ def test_rebuild_returns_data_error_in_json(client, monkeypatch, isolated_writab
         calls.append(("write_gems", rows))
         return len(rows)
 
-    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
-    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
-    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
     parser_sentinel = {"stale": "parser"}
     dev_sentinel = {"stale": "dev"}
-    mainmod.parser._db_cache = parser_sentinel
-    mainmod.devmod._gems = dev_sentinel
+    parser._db_cache = parser_sentinel
+    devmod._gems = dev_sentinel
     calls.clear()
 
     r = client.post("/api/rebuild")
@@ -450,19 +456,27 @@ def test_rebuild_returns_data_error_in_json(client, monkeypatch, isolated_writab
     assert body["ok"] is False
     assert isinstance(body["error"], str)
     assert body["error"]
-    assert set(body) == {"ok", "error"}
-    if failure == "parse_bases":
+    assert set(body) == {"ok", "error", "code"}
+    if failure in ("configured_path_none", "configured_path_empty"):
+        assert body["code"] == "pob_not_found"
+        assert body["error"] == "Path of Building не найден: проверьте путь в настройках"
+    elif failure == "configured_path_raises":
+        assert body["code"] == "pob_not_found"
+        assert body["error"] == "путь PoB недоступен"
+    elif failure == "parse_bases":
+        assert body["code"] == "bases_missing"
         assert body["error"] == f"нет папки баз PoB: {pob_dir}/Data/Bases"
     elif failure == "gems":
+        assert body["code"] == "lua_failed"
         assert body["error"] == "Lua не отдал справочник камней"
     names = [call[0] for call in calls]
     assert "write_bases" not in names
     assert "write_gems" not in names
-    if failure in ("configured_path_none", "configured_path_empty"):
+    if failure in ("configured_path_none", "configured_path_empty", "configured_path_raises"):
         assert "parse_bases" not in names
         assert "gems" not in names
-    assert mainmod.parser._db_cache is parser_sentinel
-    assert mainmod.devmod._gems is dev_sentinel
+    assert parser._db_cache is parser_sentinel
+    assert devmod._gems is dev_sentinel
     assert bases_file.read_text(encoding="utf-8") == bases_before
     assert gems_file.read_text(encoding="utf-8") == gems_before
 
@@ -503,15 +517,15 @@ def test_rebuild_returns_error_and_keeps_caches_when_write_fails(
             raise OSError("не удалось записать gems.json")
         return 5
 
-    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
-    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
-    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
-    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
+    monkeypatch.setattr(pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(pobmod, "gems", fake_gems)
+    monkeypatch.setattr(datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(datasetsmod, "write_gems", fake_write_gems)
     parser_sentinel = {"stale": "parser"}
     dev_sentinel = {"stale": "dev"}
-    mainmod.parser._db_cache = parser_sentinel
-    mainmod.devmod._gems = dev_sentinel
+    parser._db_cache = parser_sentinel
+    devmod._gems = dev_sentinel
     calls.clear()
 
     r = client.post("/api/rebuild")
@@ -525,16 +539,19 @@ def test_rebuild_returns_error_and_keeps_caches_when_write_fails(
             if failing_write == "write_bases"
             else "не удалось записать gems.json"
         ),
+        "code": "write_failed",
     }
     assert failing_write in [call[0] for call in calls]
-    assert mainmod.parser._db_cache is parser_sentinel
-    assert mainmod.devmod._gems is dev_sentinel
+    assert parser._db_cache is parser_sentinel
+    assert devmod._gems is dev_sentinel
     assert bases_file.read_text(encoding="utf-8") == bases_before
     assert gems_file.read_text(encoding="utf-8") == gems_before
 
 
 def test_rebuild_handler_does_not_use_legacy_path():
-    source = inspect.getsource(mainmod.post_rebuild)
+    from corepy.app import system as systemmod
+
+    source = inspect.getsource(systemmod.SystemService.rebuild)
     for token in ("subprocess", "POB_DIR", "gen-gems", "rebuild_all"):
         assert token not in source
 
@@ -695,7 +712,7 @@ def test_currency_icon_returns_404_for_missing_and_without_extension(client):
 
 def test_unhandled_exception_returns_500_and_keeps_process_alive(error_client, monkeypatch, tmp_path):
     log_file = tmp_path / "poe.log"
-    monkeypatch.setattr(mainmod.applog, "_log_path", lambda: str(log_file))
+    monkeypatch.setattr(applog, "_log_path", lambda: str(log_file))
 
     def fail_detect_pob():
         raise RuntimeError("подмена detect_pob")

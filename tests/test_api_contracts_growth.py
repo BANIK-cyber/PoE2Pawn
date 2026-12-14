@@ -14,8 +14,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from corepy import main as mainmod
-from corepy.calc import economy as economymod
+from corepy.calc import advice as advice_mod
 from corepy.calc import dev as devmod
+from corepy.calc import economy as economymod
 from corepy.engine import pob as pobmod
 from corepy.main import app
 from corepy.store import paths
@@ -75,7 +76,7 @@ def _patch_measured_mods(monkeypatch, rows, prices, rate=100.0):
         return rows
 
     monkeypatch.setattr(devmod, "measure", fake_measure)
-    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: rate)
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: rate)
 
     def fake_price_candidates(candidates, *_args, **_kwargs):
         for cand in candidates:
@@ -111,7 +112,7 @@ def _patch_real_prices(monkeypatch, rows, price, rate=100.0):
     monkeypatch.setattr(trademod, "save_prices", lambda: None)
     monkeypatch.setattr(trademod, "build_query", lambda _row: '{"q":1}')
     monkeypatch.setattr(trademod, "price_for_query", fake_price)
-    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: rate)
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: rate)
     return calls
 
 
@@ -292,8 +293,8 @@ def test_economy_without_mods_returns_empty_items_and_note(client, monkeypatch):
 
 @pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
 def test_economy_endpoints_without_build_return_error(client, monkeypatch, endpoint):
-    monkeypatch.setattr(mainmod, "_effective", lambda: (None, None, None))
-    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: 0.0)
+    monkeypatch.setattr(mainmod.ctx.session, "load_effective", lambda: (None, None, None))
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: 0.0)
     r = client.get(endpoint)
     assert r.status_code == 200
     assert r.json() == {"ok": False, "error": "билд не загружен"}
@@ -301,7 +302,7 @@ def test_economy_endpoints_without_build_return_error(client, monkeypatch, endpo
 
 @pytest.mark.parametrize("endpoint", ["/api/economy", "/api/advisor"], ids=["economy", "advisor"])
 def test_economy_endpoints_report_measure_error(client, monkeypatch, endpoint):
-    monkeypatch.setattr(mainmod, "_divine_rate", lambda *_args, **_kwargs: 0.0)
+    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", lambda *_args, **_kwargs: 0.0)
 
     def boom(*_args, **_kwargs):
         raise RuntimeError("pob упал")
@@ -499,9 +500,9 @@ def test_doctor_fast_mode_does_not_recompute_sources(client, monkeypatch):
         called.append(1)
         raise AssertionError("источник не должен вызываться в быстром режиме")
 
-    monkeypatch.setattr(mainmod, "get_dev", boom)
-    monkeypatch.setattr(mainmod, "get_tree", boom)
-    monkeypatch.setattr(mainmod, "get_advisor", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", boom)
     r = client.get("/api/doctor")
     assert r.status_code == 200
     body = r.json()
@@ -540,9 +541,9 @@ def test_doctor_deep_recomputes_sources_and_orders_actions(client, monkeypatch):
             "trade_url": "https://example/item",
         }]}
 
-    monkeypatch.setattr(mainmod, "get_dev", fake_dev)
-    monkeypatch.setattr(mainmod, "get_tree", fake_tree)
-    monkeypatch.setattr(mainmod, "get_advisor", fake_advisor)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", fake_dev)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", fake_tree)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", fake_advisor)
     r = client.get("/api/doctor", params={"deep": 1, "budget": 2.5})
     assert r.status_code == 200
     body = r.json()
@@ -571,10 +572,10 @@ def test_doctor_score_formula_and_caps(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise AssertionError("быстрый режим не должен пересчитывать источники")
 
-    monkeypatch.setattr(mainmod.advicemod, "build_advice", lambda _build: advice)
-    monkeypatch.setattr(mainmod, "get_dev", boom)
-    monkeypatch.setattr(mainmod, "get_tree", boom)
-    monkeypatch.setattr(mainmod, "get_advisor", boom)
+    monkeypatch.setattr(advice_mod, "build_advice", lambda _build: advice)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", boom)
     r = client.get("/api/doctor", params={"deep": 0})
     assert r.status_code == 200
     body = r.json()
@@ -604,7 +605,7 @@ def test_doctor_score_formula_and_caps(client, monkeypatch):
     (_problems("high", "high", "high", "high", "mid", "low", "low"), 54, "red"),
 ], ids=["green", "amber", "red"])
 def test_doctor_color_thresholds(client, monkeypatch, problems, expected_score, expected_color):
-    monkeypatch.setattr(mainmod.advicemod, "build_advice", lambda _build: _advice(problems))
+    monkeypatch.setattr(advice_mod, "build_advice", lambda _build: _advice(problems))
     r = client.get("/api/doctor", params={"deep": 0})
     assert r.status_code == 200
     body = r.json()

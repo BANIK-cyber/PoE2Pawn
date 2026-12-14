@@ -207,18 +207,8 @@ def test_rate_and_league_uses_passed_cfg_without_loading_config():
     assert rates.calls == [(None, "Default League", False)]
 
 
-def test_main_transitional_divine_rate_delegates_to_rates_service(monkeypatch):
-    """Переходная обёртка main._divine_rate зовёт ctx.rates, пока маршруты не перенесены."""
+def test_main_has_no_transitional_divine_rate():
+    """Курс читает RatesService; переходной обёртки main._divine_rate больше нет."""
     from corepy import main as mainmod
 
-    calls = []
-
-    def fake_divine_rate(cfg=None):
-        calls.append(cfg)
-        return 77.0
-
-    monkeypatch.setattr(mainmod.ctx.rates, "divine_rate", fake_divine_rate)
-
-    assert mainmod._divine_rate({"league": "Test League"}) == 77.0
-    assert mainmod._divine_rate() == 77.0
-    assert calls == [{"league": "Test League"}, None]
+    assert not hasattr(mainmod, "_divine_rate")

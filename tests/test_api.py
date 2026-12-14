@@ -10,8 +10,10 @@ sys.path.insert(0, ROOT)
 pytest.importorskip("httpx")
 from fastapi.testclient import TestClient  # noqa: E402
 
-from corepy.main import app  # noqa: E402
 from corepy import main as mainmod  # noqa: E402
+from corepy.calc import dev as devmod  # noqa: E402
+from corepy.main import app  # noqa: E402
+from corepy.market import trade as trademod  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -94,12 +96,12 @@ def test_currency_icon(client):
 
 def test_dev_does_not_depend_on_trade(client, monkeypatch):
     """Падение трейда не должно ломать расчёты развития."""
-    monkeypatch.setattr(mainmod.devmod, "measure", lambda *a, **k: [])
+    monkeypatch.setattr(devmod, "measure", lambda *_args, **_kwargs: [])
 
     def boom(_query, *_args, **_kwargs):
         raise RuntimeError("trade is down")
 
-    monkeypatch.setattr(mainmod.trademod, "price_for_query", boom)
+    monkeypatch.setattr(trademod, "price_for_query", boom)
     r = client.get("/api/dev")
     body = r.json()
     assert body["ok"] is True
@@ -108,12 +110,12 @@ def test_dev_does_not_depend_on_trade(client, monkeypatch):
 
 def test_doctor_survives_broken_sources(client, monkeypatch):
     """Трейд, дерево и dev могут падать — doctor отдаёт то, что есть."""
-    def boom(*a, **k):
+    def boom(*_args, **_kwargs):
         raise RuntimeError("source is down")
 
-    monkeypatch.setattr(mainmod, "get_dev", boom)
-    monkeypatch.setattr(mainmod, "get_advisor", boom)
-    monkeypatch.setattr(mainmod, "get_tree", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "dev", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "advisor", boom)
+    monkeypatch.setattr(mainmod.ctx.growth, "tree", boom)
     r = client.get("/api/doctor?deep=1")
     body = r.json()
     assert r.status_code == 200

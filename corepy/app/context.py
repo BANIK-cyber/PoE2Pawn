@@ -6,12 +6,14 @@ from .builds import BuildsService
 from .cache import HeavyCache
 from .comparison import ComparisonService
 from .diagnostics import DiagnosticsService
+from .growth import GrowthService
 from .items import ItemsService
 from .overlay import OverlayService
 from .plans import PlanService
 from .rates import RatesService
 from .session import BuildSession
 from .settings import SettingsService
+from .system import SystemService
 
 
 @dataclass
@@ -27,6 +29,8 @@ class AppContext:
     diagnostics: DiagnosticsService
     plans: PlanService
     comparison: ComparisonService
+    growth: GrowthService
+    system: SystemService
 
 
 def create_context(*, engine=None, cache=None) -> AppContext:
@@ -49,4 +53,6 @@ def create_context(*, engine=None, cache=None) -> AppContext:
         diagnostics=DiagnosticsService(session=session, cache=cache, engine=engine),
         plans=PlanService(session=session, cache=cache, rates=rates, engine=engine),
         comparison=ComparisonService(session=session, engine=engine),
+        growth=GrowthService(session=session, cache=cache, rates=rates, engine=engine),
+        system=SystemService(session=session, cache=cache, engine=engine),
     )

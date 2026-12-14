@@ -342,7 +342,7 @@ def test_analyze_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.get("/api/analyze")
 
@@ -471,7 +471,7 @@ def test_moves_pob_error(client, monkeypatch):
     def boom(*_args, **_kwargs):
         raise RuntimeError("нет PoB")
 
-    monkeypatch.setattr(mainmod.pobmod, "get_base", boom)
+    monkeypatch.setattr(pobmod, "get_base", boom)
 
     response = client.get("/api/moves")
 
