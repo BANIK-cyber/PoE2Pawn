@@ -1,6 +1,11 @@
-"""Этапы 3.1–3.3: экономика кандидатов, поиск под бюджет и советник."""
+"""Экономика кандидатов и Upgrade Advisor.
+
+Слой строго отделён от расчётов: `/api/dev` даёт варианты, этот модуль добавляет
+цену трейда и считает эффективность в Divine.
+"""
 import time
-from . import dev as devmod
+
+from . import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
 from . import trade as trademod
 from . import settings
 
@@ -21,8 +26,12 @@ SLOT_RU = {
     "Amulet": "амулет",
 }
 
-# во сколько хаоса обычно оценивается диван: настраивается в конфиге
+# курс задаётся в настройках; в коде никакого «примерного» курса нет
 DEFAULT_DIVINE_RATE = 0.0
+
+# валюты, которые умеем переводить в Divine при известном курсе хаоса
+DIVINE_ALIASES = {"divine", "divines"}
+CHAOS_ALIASES = {"chaos", "chaoses"}
 
 
 def _category(slot_ru):
@@ -33,7 +42,7 @@ def _category(slot_ru):
 
 
 def divine_rate():
-    """Сколько хаоса в одном Divine. Берём из настроек, иначе 0 (конвертация выключена)."""
+    """Сколько хаоса в одном Divine. 0 — конвертация выключена."""
     cfg = settings.load()
     try:
         return float(cfg.get("divineRate") or DEFAULT_DIVINE_RATE)
@@ -47,15 +56,25 @@ def strip_slot(label, slot):
     return label[len(prefix):] if label and label.startswith(prefix) else (label or "")
 
 
-def _to_divine(amount, currency, rate):
-    if amount is None:
+def to_divine(amount, currency, rate):
+    """Перевод суммы в Divine.
+
+    divine → как есть; chaos → делим на курс; неизвестная валюта → None.
+    Нулевая или отсутствующая сумма → None (никакого деления на ноль).
+    """
+    try:
+        value = float(amount)
+    except (TypeError, ValueError):
         return None
-    if currency == "divine":
-        return float(amount)
-    if currency == "chaos" and rate > 0:
-        return float(amount) / rate
-    if currency in ("alch", "aug", "transmute") and rate > 0:
-        return float(amount) / (rate * 20)
+    if value <= 0:
+        return None
+    cur = (currency or "").lower()
+    if cur in DIVINE_ALIASES:
+        return value
+    if cur in CHAOS_ALIASES:
+        if rate and rate > 0:
+            return value / rate
+        return None
     return None
 
 
@@ -89,9 +108,45 @@ def build_candidates(rows, limit=6):
     return out[:limit]
 
 
-def price_candidates(candidates, time_budget=25.0):
-    """Добавляет цену (медиана), эффективность и ссылку на поиск в трейде."""
-    cache = trademod.load_prices()
+def apply_metrics(cand, rate):
+    """Заполняет экономические поля кандидата по уже полученной цене."""
+    price = cand.get("price") or {}
+    median = price.get("median")
+    currency = price.get("currency") or ""
+    available = bool(median) and float(median) > 0
+
+    cand["dps_gain"] = round(float(cand.get("dps") or 0), 2)
+    cand["ehp_gain"] = round(float(cand.get("ehp") or 0), 2)
+    cand["price_available"] = available
+    cand["price_value"] = float(median) if available else None
+    cand["currency"] = currency or None
+    cand["trade_url"] = price.get("url")
+    cand["price_source"] = cand.get("price_source") or ("trade" if available else None)
+
+    if not available:
+        cand["price_divine"] = None
+        cand["dps_per_divine"] = None
+        # совместимость с прошлым полем
+        cand["per_currency"] = None
+        cand["divine"] = None
+        return cand
+
+    price_divine = to_divine(median, currency, rate)
+    cand["price_divine"] = round(price_divine, 4) if price_divine else None
+    if price_divine and price_divine > 0:
+        cand["dps_per_divine"] = round(cand["dps_gain"] / price_divine, 2)
+    else:
+        cand["dps_per_divine"] = None
+
+    # старые поля остаются для обратной совместимости UI
+    cand["per_currency"] = round(cand["dps_gain"] / float(median), 2)
+    cand["divine"] = cand["price_divine"]
+    return cand
+
+
+def price_candidates(candidates, time_budget=25.0, use_cache=True):
+    """Добавляет цену (медиана) и экономические метрики."""
+    cache = trademod.load_prices() if use_cache else {}
     fetched = False
     rate = divine_rate()
     started = time.time()
@@ -99,9 +154,13 @@ def price_candidates(candidates, time_budget=25.0):
     for cand in candidates:
         if time.time() - started > time_budget:
             cand.setdefault("note", "не успели спросить цену — лимит времени")
+            cand["price_available"] = False
+            cand["price_divine"] = None
+            cand["dps_per_divine"] = None
             continue
         key = f"eco2|{cand['slot']}|{cand['stat']}|{cand['min']}|{bool(cand.get('extra'))}"
-        price = cache.get(key)
+        price = cache.get(key) if use_cache else None
+        from_cache = price is not None
         if price is None:
             query = trademod.build_query({
                 "cat": cand["cat"],
@@ -111,6 +170,7 @@ def price_candidates(candidates, time_budget=25.0):
             if not query:
                 cand["price"] = None
                 cand["note"] = "нет соответствия в справочнике трейда"
+                apply_metrics(cand, rate)
                 continue
             try:
                 price = trademod.price_for_query(query)
@@ -119,82 +179,122 @@ def price_candidates(candidates, time_budget=25.0):
             except Exception as e:  # noqa: BLE001
                 cand["price"] = None
                 cand["note"] = f"трейд не ответил: {e}"
+                apply_metrics(cand, rate)
                 continue
         cand["price"] = price
+        cand["price_source"] = "cache" if from_cache else "trade"
+        apply_metrics(cand, rate)
 
-        median = price.get("median")
-        currency = price.get("currency") or ""
-        cand["median"] = median
-        cand["currency"] = currency
-        cand["url"] = price.get("url")
-
-        if median and median > 0:
-            cand["per_currency"] = round(cand["dps"] / float(median), 2)
-        else:
-            cand["per_currency"] = None
-
-        cand["divine"] = _to_divine(median, currency, rate)
-
-    if fetched:
+    if fetched and use_cache:
         trademod.save_prices()
 
-    priced = [c for c in candidates if c.get("per_currency")]
-    priced.sort(key=lambda c: -c["per_currency"])
+    priced = [c for c in candidates if c.get("dps_per_divine")]
+    priced.sort(key=lambda c: -c["dps_per_divine"])
     for i, cand in enumerate(priced):
         cand["best"] = i == 0
     return candidates
 
 
-def advisor(candidates, budget=None, currency="divine"):
-    """Этап 3.3: тройка лучших апгрейдов в рамках бюджета."""
-    rate = divine_rate()
-    fits, too_expensive, unknown = [], [], []
+def rank(candidates, mode="value"):
+    """Сортировка под режим. Кандидаты без цены в value-рейтинг не попадают."""
+    if mode == "dps":
+        return sorted(candidates, key=lambda c: -(c.get("dps_gain") or 0))
+    if mode == "defense":
+        return sorted(candidates, key=lambda c: -(c.get("ehp_gain") or 0))
+    if mode == "balanced":
+        return sorted(candidates, key=lambda c: -((c.get("dps_gain") or 0) + (c.get("ehp_gain") or 0) * 0.35))
+    # value: только те, у кого есть цена в Divine
+    priced = [c for c in candidates if c.get("dps_per_divine")]
+    return sorted(priced, key=lambda c: -c["dps_per_divine"])
 
-    for cand in candidates:
-        if not cand.get("per_currency"):
-            unknown.append(cand)
-            continue
+
+def summary(candidates):
+    """Компактные карточки для верха вкладки."""
+    def first(rows):
+        return rows[0] if rows else None
+
+    def card(cand, value_key, value_fmt):
+        if not cand:
+            return {"available": False, "value": None, "slot": None, "mod": None}
+        raw = cand.get(value_key)
+        return {
+            "available": raw is not None,
+            "value": value_fmt(raw) if raw is not None else None,
+            "slot": cand.get("slot"),
+            "mod": strip_slot(cand.get("label"), cand.get("slot")),
+            "trade_url": cand.get("trade_url"),
+        }
+
+    by_dps = first(rank(candidates, "dps"))
+    by_value = first(rank(candidates, "value"))
+    by_def = first([c for c in rank(candidates, "defense") if (c.get("ehp_gain") or 0) > 0])
+    by_bal = first(rank(candidates, "balanced"))
+
+    return {
+        "dps": card(by_dps, "dps_gain", lambda v: round(v, 2)),
+        "value": card(by_value, "dps_per_divine", lambda v: round(v, 2)),
+        "defense": card(by_def, "ehp_gain", lambda v: round(v, 2)),
+        "balanced": card(by_bal, "dps_gain", lambda v: round((v or 0) +
+                        (by_bal.get("ehp_gain") or 0) * 0.35 if by_bal else 0, 2)),
+    }
+
+
+def advisor(candidates, budget=None, currency="divine", mode="value"):
+    """Тройка лучших апгрейдов. В value-режиме — по dps_per_divine."""
+    rate = divine_rate()
+    ranked = rank(candidates, mode)
+    no_price = [c for c in candidates if not c.get("dps_per_divine")]
+
+    fits, too_expensive = [], []
+    for cand in ranked:
         if budget is None:
             fits.append(cand)
             continue
-        divine = cand.get("divine")
-        if divine is None:
-            unknown.append(cand)
+        price_divine = cand.get("price_divine")
+        if price_divine is None:
+            no_price.append(cand)
             continue
-        if divine <= budget:
-            fits.append(cand)
-        else:
-            too_expensive.append(cand)
-
-    fits.sort(key=lambda c: -c["per_currency"])
-    top = fits[:3]
+        (fits if price_divine <= budget else too_expensive).append(cand)
 
     advice = []
-    for i, cand in enumerate(top, start=1):
-        price = cand["price"].get("text") if cand.get("price") else "?"
+    for i, cand in enumerate(fits[:3], start=1):
+        price_text = (cand.get("price") or {}).get("text") or "?"
         advice.append({
             "place": i,
             "slot": cand["slot"],
             "mod": strip_slot(cand["label"], cand["slot"]),
-            "dps": round(cand["dps"], 2),
-            "price": price,
-            "divine": round(cand["divine"], 2) if cand.get("divine") is not None else None,
-            "per_currency": cand["per_currency"],
-            "url": cand.get("url"),
+            "label": cand["label"],
+            "dps_gain": cand.get("dps_gain"),
+            "ehp_gain": cand.get("ehp_gain"),
+            "price": price_text,
+            "price_available": cand.get("price_available", False),
+            "price_value": cand.get("price_value"),
+            "currency": cand.get("currency"),
+            "price_divine": cand.get("price_divine"),
+            "dps_per_divine": cand.get("dps_per_divine"),
+            "per_currency": cand.get("per_currency"),
+            "price_source": cand.get("price_source"),
+            "trade_url": cand.get("trade_url"),
+            "url": cand.get("trade_url"),
         })
 
     note = None
-    if rate <= 0:
-        note = ("курс Divine не задан — бюджет не проверяется. "
+    if mode == "value" and rate <= 0:
+        note = ("курс Divine не задан — эффективность в Divine недоступна. "
                 "Укажи divineRate в настройках (сколько хаоса в 1 Divine).")
-    elif not fits:
+    elif mode == "value" and not fits:
         note = "в бюджете ничего не нашлось — подними бюджет или снизь требования"
+    elif mode == "value" and len(no_price) == len(candidates):
+        note = "ни для одного кандидата нет цены трейда"
 
     return {
         "advice": advice,
+        "mode": mode,
+        "summary": summary(candidates),
         "fits": len(fits),
         "too_expensive": len(too_expensive),
-        "unknown": len(unknown),
+        "no_price": len(no_price),
+        "unknown": len(no_price),
         "rate": rate,
         "note": note,
     }
