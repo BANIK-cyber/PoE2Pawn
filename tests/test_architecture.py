@@ -697,9 +697,9 @@ def test_rates_status_does_not_call_network(monkeypatch):
 
     monkeypatch.setattr(rates, "fetch_rate", fail)
     cached = rates.status()
-    assert set(cached) == {"rate", "source"}
+    assert set(cached) == {"rate", "source", "updatedAt"}
     assert cached["rate"] >= 0
-    assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual"}
+    assert rates.status(manual_rate=250.0) == {"rate": 250.0, "source": "manual", "updatedAt": None}
 
 
 UI_WEB = ROOT / "ui-web"
