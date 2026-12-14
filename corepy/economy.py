@@ -7,7 +7,7 @@ import time
 
 from . import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
 from . import trade as trademod
-from . import settings
+from .store import config
 
 SLOT_CATEGORY = {
     "Ring 1": "accessory.ring",
@@ -47,7 +47,7 @@ def divine_rate():
     Ручной divineRate из настроек важнее; если его нет — берём авто-курс
     (кэш 2 часа, при ошибке сети 0).
     """
-    cfg = settings.load()
+    cfg = config.load()
     try:
         manual = float(cfg.get("divineRate") or DEFAULT_DIVINE_RATE)
     except (TypeError, ValueError):

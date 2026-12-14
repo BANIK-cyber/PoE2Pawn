@@ -25,7 +25,7 @@ def _alive():
 
 
 def _appdata():
-    from corepy import paths
+    from corepy.store import paths
     return paths.WRITABLE
 
 

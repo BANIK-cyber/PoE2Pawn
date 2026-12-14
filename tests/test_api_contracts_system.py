@@ -13,8 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
-from corepy import paths
 from corepy.main import app
+from corepy.store import paths
 
 # Служебные маршруты FastAPI не входят в реестр проекта.
 SERVICE_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}

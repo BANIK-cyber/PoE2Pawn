@@ -3,9 +3,9 @@ import hashlib
 import json
 import os
 
-from . import parser as itemparser
+from .. import parser as itemparser  # noqa: F401  (совместимость импорта)
+from ..pob import pob_calc
 from . import paths
-from .pob import pob_calc
 
 
 def _file():

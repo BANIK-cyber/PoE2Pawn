@@ -4,10 +4,9 @@ import json
 import os
 from datetime import datetime
 
-from . import importcodes, build as buildmod
-from .pob import pob_calc  # noqa: F401  (движок прогревается при импорте)
-
-from . import paths
+from .. import build as buildmod
+from .. import importcodes
+from . import config, paths
 
 
 def _history_path():
@@ -41,25 +40,13 @@ def add_entry(title, path, source="import"):
         "source": source,
         "added": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
     }
-    items = [entry] + items
+    items = [entry, *items]
     save_history(items[:12])
     return entry
 
 
-def _cfg_path():
-    return paths.config_path()
-
-
-def _load_cfg():
-    with open(_cfg_path(), encoding="utf-8-sig") as f:
-        return json.load(f)
-
-
 def set_current_build(path):
-    cfg = _load_cfg()
-    cfg["buildPath"] = path
-    with open(_cfg_path(), "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    config.save({"buildPath": path})
 
 
 def build_title(xml_path):
@@ -101,7 +88,7 @@ def switch_build(path):
     if not path or not os.path.exists(path):
         return {"ok": False, "error": "файл не найден"}
     try:
-        b, title = build_title(path)
+        _, title = build_title(path)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"PoB не разобрал XML: {e}"}
     set_current_build(path)

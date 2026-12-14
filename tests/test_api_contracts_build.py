@@ -12,9 +12,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import corepy.main as mainmod
-from corepy import applied as appliedmod
-from corepy import applog, paths
-from corepy import history as historymod
+from corepy.store import applied as appliedmod
+from corepy.store import applog, config, paths
+from corepy.store import history as historymod
 
 RING = """Rarity: RARE
 Test Ring
@@ -103,7 +103,7 @@ def _save_applied(entries):
 
 
 def _update_config(changes):
-    path = Path(paths.config_path())
+    path = Path(config.user_path())
     cfg = json.loads(path.read_text(encoding="utf-8-sig"))
     cfg.update(changes)
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -666,7 +666,7 @@ def test_import_by_path(client, frozen_build_path):
         "ascendancy": "Blood Mage",
         "level": 84,
     }
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == body["path"]
     items = client.get("/api/history").json()["items"]
     assert items[0]["path"] == body["path"]
@@ -686,7 +686,7 @@ def test_import_by_code(client, frozen_build_path):
     copied = Path(body["path"])
     assert copied.exists()
     assert copied.read_text(encoding="utf-8") == xml_text
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == body["path"]
 
 
@@ -745,7 +745,7 @@ def test_switch_contract_and_cache_reset(client, frozen_build_path, tmp_path):
         "path": str(path),
     }
     assert mainmod.pobmod._cache == {}
-    cfg = json.loads(Path(paths.config_path()).read_text(encoding="utf-8-sig"))
+    cfg = json.loads(Path(config.user_path()).read_text(encoding="utf-8-sig"))
     assert cfg["buildPath"] == str(path)
     items = client.get("/api/history").json()["items"]
     assert items[0]["path"] == str(path)

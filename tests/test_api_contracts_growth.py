@@ -16,10 +16,10 @@ from fastapi.testclient import TestClient
 from corepy import dev as devmod
 from corepy import economy as economymod
 from corepy import main as mainmod
-from corepy import paths
 from corepy import pob as pobmod
 from corepy import trade as trademod
 from corepy.main import app
+from corepy.store import paths
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
 

@@ -5,7 +5,8 @@ import re
 from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-from . import paths
+from .store import paths
+
 POB_DIR = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs", "PathOfBuilding-PoE2")
 
 

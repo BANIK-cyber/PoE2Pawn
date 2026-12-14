@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ET
 from . import parser as itemparser  # noqa: F401
 from .pob import pob_calc, calc_many
 
-from . import paths
+from .store import paths
 
 _gems = None
 

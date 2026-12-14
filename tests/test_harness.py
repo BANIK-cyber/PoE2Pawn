@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 import corepy.main as mainmod  # noqa: F401  # импорт идёт после подмены в conftest
-from corepy import parser, paths, pob, settings, trade
+from corepy import parser, pob, trade
+from corepy.store import config, paths
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -55,11 +56,11 @@ def test_paths_are_temporary_and_not_repo():
 
 def test_repo_data_and_operator_build_are_not_read():
     writable = Path(paths.WRITABLE).resolve()
-    build_path = Path(settings.load()["buildPath"]).resolve()
+    build_path = Path(config.load()["buildPath"]).resolve()
     assert build_path.is_relative_to(writable)
     assert build_path == (writable / "data" / "builds" / "frozen-build.xml").resolve()
     assert build_path != (FIXTURES / "build.xml").resolve()
-    assert Path(paths.config_path()).resolve() != (ROOT / "config.json").resolve()
+    assert Path(config.user_path()).resolve() != (ROOT / "config.json").resolve()
 
     bundle = Path(paths.BUNDLE).resolve()
     bases_file = Path(paths.data_file("bases.json")).resolve()

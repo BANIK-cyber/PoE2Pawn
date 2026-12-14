@@ -10,7 +10,8 @@ from pathlib import Path
 
 import pytest
 
-from corepy import applied, applog, history, paths, trade
+from corepy import trade
+from corepy.store import applied, applog, config, history, paths
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
 FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
@@ -95,6 +96,32 @@ def test_history_add_entry_to_empty_history(monkeypatch, writable):
 
     assert entry == golden["entry"]
     assert history.read_history() == [golden["entry"]]
+
+
+def test_history_set_current_build_writes_only_user_config(monkeypatch, writable, tmp_path):
+    """set_current_build сохраняет чужие ключи и не меняет упакованный config.json."""
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    bundled = bundle / "config.json"
+    bundled_text = json.dumps(
+        {"league": "Упакованная лига", "unknownBundled": True}, ensure_ascii=False
+    )
+    bundled.write_text(bundled_text, encoding="utf-8")
+    monkeypatch.setattr(paths, "BUNDLE", str(bundle))
+    user = writable / "config.json"
+    user.write_text(
+        json.dumps({"triggerMin": 1, "triggerMax": 9}, ensure_ascii=False), encoding="utf-8"
+    )
+
+    history.set_current_build("/tmp/build.xml")
+
+    assert json.loads(user.read_text(encoding="utf-8")) == {
+        "triggerMin": 1,
+        "triggerMax": 9,
+        "buildPath": "/tmp/build.xml",
+    }
+    assert bundled.read_text(encoding="utf-8") == bundled_text
+    assert config.load()["buildPath"] == "/tmp/build.xml"
 
 
 # ---------- applied.py: applied.json ----------

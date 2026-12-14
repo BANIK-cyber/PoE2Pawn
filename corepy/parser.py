@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from . import paths
+from .store import paths
 
 _db_cache = None
 

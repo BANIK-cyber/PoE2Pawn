@@ -9,7 +9,10 @@ import sys
 
 FROZEN = bool(getattr(sys, "frozen", False))
 
-BUNDLE = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Файл лежит в corepy/store/paths.py, поэтому корень репозитория на три уровня выше.
+BUNDLE = getattr(sys, "_MEIPASS", None) or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
 
 
 def _can_write(path):
@@ -42,6 +45,7 @@ def _writable_dir():
 APP_DIR = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "PoE2Pawn")
 WRITABLE = _writable_dir()
 
+
 def res(*parts):
     """Путь к ресурсу внутри пакета (только чтение)."""
     return os.path.join(BUNDLE, *parts)
@@ -60,14 +64,6 @@ def data_write(name):
     path = os.path.join(WRITABLE, "data", name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     return path
-
-
-def config_path():
-    user = os.path.join(WRITABLE, "config.json")
-    if os.path.exists(user):
-        return user
-    bundled = res("config.json")
-    return bundled if os.path.exists(bundled) else user
 
 
 def builds_dir():

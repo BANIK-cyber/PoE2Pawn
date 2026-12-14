@@ -11,8 +11,7 @@ from datetime import datetime, timedelta
 
 import requests
 
-from . import paths
-from . import settings
+from .store import config, paths
 
 TTL_HOURS = 2
 TIMEOUT = 4
@@ -54,7 +53,7 @@ def _write_cache(rate, source):
 
 def _league():
     try:
-        return settings.load().get("league") or "Conquerors of Wraeclast"
+        return config.load().get("league") or "Conquerors of Wraeclast"
     except Exception:  # noqa: BLE001
         return "Conquerors of Wraeclast"
 
@@ -143,7 +142,7 @@ def fetch_rate(league=None):
 
 def manual_rate():
     try:
-        value = float(settings.load().get("divineRate") or 0)
+        value = float(config.load().get("divineRate") or 0)
         return value if value > 0 else None
     except (TypeError, ValueError):
         return None

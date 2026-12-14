@@ -6,17 +6,28 @@
 """
 import json
 import os
+
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import paths
-from . import (parser, build as buildmod, advice as advicemod, combat as combatmod,
-               pob as pobmod, dev as devmod, compare as comparemod, importcodes,
-               trade as trademod, history as historymod, baserebuild, applied as appliedmod,
-               overlay as overlaymod, itemcompare,
-               settings as settingsmod, applog, economy as economymod,
-               doctor as doctormod, whatif as whatifmod)
+from . import advice as advicemod
+from . import baserebuild, importcodes, itemcompare, parser
+from . import build as buildmod
+from . import combat as combatmod
+from . import compare as comparemod
+from . import dev as devmod
+from . import doctor as doctormod
+from . import economy as economymod
+from . import overlay as overlaymod
+from . import pob as pobmod
+from . import trade as trademod
+from . import whatif as whatifmod
+from .store import applied as appliedmod
+from .store import applog, paths
+from .store import config as settingsmod
+from .store import datasets as datasetsmod  # noqa: F401  (понадобится пересборке данных)
+from .store import history as historymod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
 
@@ -36,12 +47,7 @@ UI_DIR = os.path.join(ROOT, "ui-web")
 
 
 def _build_path():
-    cfg_path = paths.config_path()
-    if not os.path.exists(cfg_path):
-        return None
-    with open(cfg_path, encoding="utf-8-sig") as f:
-        cfg = json.load(f)
-    return cfg.get("buildPath")
+    return settingsmod.load().get("buildPath")
 
 
 def _load_build():
@@ -711,7 +717,7 @@ def post_settings(req: SettingsRequest):
         changes["league"] = req.league
     if req.divineRate is not None:
         changes["divineRate"] = req.divineRate
-    cfg = settingsmod.save(**changes)
+    cfg = settingsmod.save(changes)
     applog.log(f"настройки: pobPath={cfg.get('pobPath')} league={cfg.get('league')}")
     needs_restart = bool(req.pobPath and req.pobPath != getattr(pobmod, "POB_DIR", None))
     return {"ok": True, "pobPath": cfg.get("pobPath"), "league": cfg.get("league"),

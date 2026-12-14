@@ -9,10 +9,10 @@ import sys
 from collections import OrderedDict
 from concurrent.futures import ProcessPoolExecutor
 
-from . import paths, settings
+from .store import config, paths
 
 # путь к Path of Building: из настроек, иначе ищем сами
-_pob_dir = settings.effective_pob_path()
+_pob_dir = config.effective_pob_path()
 if _pob_dir:
     os.environ["PAWN_POB"] = _pob_dir
 
@@ -34,7 +34,7 @@ except Exception as exc:  # noqa: BLE001
     pob_calc = None
     POB_ERROR = str(exc)
     try:
-        from . import applog
+        from .store import applog
         applog.log_exc("загрузка PoB", exc)
     except Exception:  # noqa: BLE001
         pass

@@ -32,7 +32,7 @@ def run(host="127.0.0.1", port=8788, title="PoE2Pawn"):
     # pywebview вычисляет базовый путь при импорте и ищет рядом папку tools/.
     # Ядро к этому моменту уже перешло в папку PoB, поэтому каталог выставляем
     # ДО импорта webview.
-    from corepy import paths
+    from corepy.store import paths
     workdir = paths.WRITABLE
     os.makedirs(os.path.join(workdir, "tools"), exist_ok=True)
     previous = os.getcwd()

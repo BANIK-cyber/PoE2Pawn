@@ -1,4 +1,5 @@
 """Журнал приложения: пишет в userdata/poe.log, ротация на 1 МБ."""
+import contextlib
 import os
 import traceback
 from datetime import datetime
@@ -17,10 +18,8 @@ def log(message, level="info"):
         path = _log_path()
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path) and os.path.getsize(path) > MAX_BYTES:
-            try:
+            with contextlib.suppress(Exception):
                 os.replace(path, path + ".1")
-            except Exception:  # noqa: BLE001
-                pass
         stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with open(path, "a", encoding="utf-8") as f:
             f.write(f"{stamp} [{level}] {message}\n")

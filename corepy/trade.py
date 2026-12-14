@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 import requests
 
-from . import paths
+from .store import paths
 PRICES_TTL_MIN = 60
 DEFAULT_LEAGUE = "Conquerors of Wraeclast"
 UA = "PoE2Pawn/1.0 (personal build advisor)"
@@ -163,8 +163,8 @@ def _request(method, url, body=None):
 
 def current_league():
     try:
-        from . import settings
-        return settings.load().get("league") or DEFAULT_LEAGUE
+        from .store import config
+        return config.load().get("league") or DEFAULT_LEAGUE
     except Exception:  # noqa: BLE001
         return DEFAULT_LEAGUE
 

@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from corepy import paths, rates
+from corepy import rates
+from corepy.store import paths
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
 FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
