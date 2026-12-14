@@ -68,8 +68,21 @@ POST /api/overlay                 — показать бейдж поверх �
 
 ```
 corepy/          Python-ядро (FastAPI + логика)
-  main.py        эндпоинты и статика
-  overlay.py     настройки оверлея (config.json)
+  main.py        HTTP-маршруты и сборка контекста
+  app/           сценарный слой: сервисы и общие зависимости
+    context.py     AppContext и create_context()
+    session.py     BuildSession: текущий и эффективный билд
+    cache.py       HeavyCache: кэш тяжёлых расчётов
+    rates.py       курс Divine и лига
+    settings.py    настройки пользователя
+    builds.py      билд: показ, импорт, история, переключение
+    items.py       предметы: разбор, сравнение, виртуальная примерка
+    overlay.py     настройки оверлея (config.json)
+    diagnostics.py диагностика: советы, разбор, действия
+    plans.py       план закупки и пошаговый план
+    comparison.py  сравнение с эталоном и примерка изменений
+    growth.py      замеры, дерево, экономика апгрейдов, Doctor
+    system.py      состояние, диагностика путей, журнал, пересборка
   overlay_app.py окно-оверлей
   hotkey_app.py  глобальная горячая клавиша
   launcher.py    запуск ядра, окна и хоткея
@@ -93,7 +106,7 @@ corepy/          Python-ядро (FastAPI + логика)
     paths.py     пути к данным (билды, кэши, логи)
     config.py    чтение и запись config.json
     applog.py    журнал приложения
-    history.py   импорт и история билдов
+    history.py   хранение истории билдов
     applied.py   хранение applied.json (виртуально надетые предметы)
     datasets.py  запись data/bases.json и gems.json
   engine/

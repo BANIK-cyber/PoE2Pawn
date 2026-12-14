@@ -21,9 +21,9 @@ class AppContext:
     engine: object
     cache: HeavyCache
     session: BuildSession
-    builds: BuildsService
     rates: RatesService
     settings: SettingsService
+    builds: BuildsService
     items: ItemsService
     overlay: OverlayService
     diagnostics: DiagnosticsService
@@ -45,9 +45,9 @@ def create_context(*, engine=None, cache=None) -> AppContext:
         engine=engine,
         cache=cache,
         session=session,
-        builds=BuildsService(session=session),
         rates=rates,
         settings=SettingsService(engine=engine),
+        builds=BuildsService(session=session),
         items=ItemsService(session=session, engine=engine),
         overlay=OverlayService(),
         diagnostics=DiagnosticsService(session=session, cache=cache, engine=engine),

@@ -56,6 +56,50 @@ CALC_FORBIDDEN_IMPORTS = (
 CALC_NETWORK_MODULES = ("socket", "urllib", "http", "httplib", "ftplib", "smtplib", "requests")
 CALC_LUA_IMPORTS = ("ctypes",)
 CALC_LUA_NAMES = (BRIDGE, "_LUA_LOCK", "lua_State")
+APP_ALLOWED_IMPORTS = (
+    "corepy.app",
+    "corepy.calc",
+    "corepy.engine",
+    "corepy.market",
+    "corepy.store",
+    "corepy.desktop",
+)
+MAIN_ALLOWED_IMPORTS = (
+    "fastapi",
+    "pydantic",
+    "corepy.app",
+    "corepy.store.paths",
+    "corepy.store.applog",
+)
+MAIN_FORBIDDEN_IMPORTS = (
+    "corepy.calc",
+    "corepy.engine",
+    "corepy.market",
+    "corepy.store.config",
+    "corepy.store.datasets",
+    "corepy.store.history",
+    "corepy.store.applied",
+)
+MAIN_REMOVED_WRAPPERS = frozenset({
+    "_load_build",
+    "_effective",
+    "_load_cfg",
+    "_divine_rate",
+    "_cache_key",
+    "_cached",
+    "_peek",
+    "_move_text",
+    "_build_path",
+    "_heavy_cache",
+})
+HISTORY_ALLOWED_IMPORTS = ("corepy.store.paths",)
+HISTORY_REMOVED_FUNCTIONS = frozenset({
+    "import_build",
+    "switch_build",
+    "set_current_build",
+    "build_title",
+})
+LOWER_LAYERS = ("calc", "engine", "market", "store")
 
 
 def _py_files(*roots):
@@ -146,6 +190,13 @@ def _calc_import_allowed(name):
 
 def _is_module_or_child(name, module):
     return name == module or name.startswith(f"{module}.")
+
+
+def _import_is_allowed(name, allowed_prefixes):
+    root = name.split(".")[0]
+    if root in sys.stdlib_module_names:
+        return True
+    return any(_is_module_or_child(name, prefix) for prefix in allowed_prefixes)
 
 
 def _dotted(node):
@@ -537,3 +588,113 @@ def test_ui_web_has_no_es_modules():
     assert list(ui.rglob("*.mjs")) == []
     app_js = (ui / "app.js").read_text(encoding="utf-8")
     assert not re.search(r"^\s*(import|export)\s", app_js, re.MULTILINE)
+
+
+def test_app_imports_only_stdlib_and_allowed_layers():
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / "app")
+        for name in _import_targets(path)
+        if not _import_is_allowed(name, APP_ALLOWED_IMPORTS)
+    ]
+    assert offenders == []
+
+
+def test_app_does_not_import_main_or_web():
+    forbidden = ("corepy.main", "corepy.web")
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / "app")
+        for name in _import_targets(path)
+        if any(_is_module_or_child(name, bad) for bad in forbidden)
+    ]
+    assert offenders == []
+
+
+def test_main_imports_only_allowed_modules():
+    offenders = [
+        name
+        for name in _import_targets(CORE / "main.py")
+        if not _import_is_allowed(name, MAIN_ALLOWED_IMPORTS)
+    ]
+    assert offenders == []
+
+
+def test_main_does_not_import_lower_layers():
+    offenders = [
+        name
+        for name in _import_targets(CORE / "main.py")
+        if any(_is_module_or_child(name, bad) for bad in MAIN_FORBIDDEN_IMPORTS)
+    ]
+    assert offenders == []
+
+
+def test_main_imports_app_and_storage_modules():
+    targets = _import_targets(CORE / "main.py")
+    assert any(_is_module_or_child(name, "corepy.app") for name in targets)
+    assert "corepy.store.paths" in targets
+    assert "corepy.store.applog" in targets
+
+
+def test_main_has_no_transitional_wrappers_and_builds_context():
+    path = CORE / "main.py"
+    source = path.read_text(encoding="utf-8")
+    found = set()
+    for node in ast.walk(_tree(path)):
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and node.name in MAIN_REMOVED_WRAPPERS
+        ):
+            found.add(node.name)
+        elif isinstance(node, ast.Name) and node.id in MAIN_REMOVED_WRAPPERS:
+            found.add(node.id)
+        elif isinstance(node, ast.Attribute) and node.attr in MAIN_REMOVED_WRAPPERS:
+            found.add(node.attr)
+    assert found == set()
+    assert "create_context" in source
+    assert "ctx = create_context()" in source
+    assert "_heavy_cache" not in source
+
+
+def test_store_history_keeps_only_storage_operations():
+    path = CORE / "store" / "history.py"
+    functions = _top_level_functions(path)
+    assert {name for name in functions if not name.startswith("_")} == {
+        "read_history",
+        "save_history",
+        "add_entry",
+    }
+    assert "_history_path" in functions
+    assert functions.isdisjoint(HISTORY_REMOVED_FUNCTIONS)
+
+
+def test_store_history_imports_only_paths():
+    path = CORE / "store" / "history.py"
+    targets = _import_targets(path)
+    offenders = [
+        name for name in targets if not _import_is_allowed(name, HISTORY_ALLOWED_IMPORTS)
+    ]
+    assert offenders == []
+
+
+def test_overlay_module_lives_only_in_app():
+    assert not (CORE / "overlay.py").exists()
+    assert (CORE / "app" / "overlay.py").is_file()
+
+
+@pytest.mark.parametrize("name", ["overlay_app.py", "hotkey_app.py"])
+def test_desktop_launchers_import_overlay_from_app(name):
+    names = _imported_names(CORE / name)
+    assert "corepy.app.overlay" in names
+    assert "corepy.overlay" not in names
+
+
+@pytest.mark.parametrize("layer", LOWER_LAYERS)
+def test_lower_layers_do_not_import_app_or_web(layer):
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / layer)
+        for name in _import_targets(path)
+        if any(_is_module_or_child(name, bad) for bad in ("corepy.app", "corepy.web"))
+    ]
+    assert offenders == []

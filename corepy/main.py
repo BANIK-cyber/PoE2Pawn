@@ -1,8 +1,7 @@
-"""PoE2Pawn — Python-ядро (этап переноса).
+"""HTTP-слой PoE2Pawn: маршруты FastAPI и сборка контекста сервисов.
 
-Сейчас реализован только парсер предметов; остальные эндпоинты появятся
-по мере переноса модулей из lib/*.ps1. Сверка с PowerShell-ядром
-делается тестом tools/diff/diff_item.py.
+Маршруты только принимают запрос и вызывают сервис через AppContext;
+бизнес-логика живёт в corepy/app/ и слоях calc/market/store/engine ниже.
 """
 import os
 
@@ -28,7 +27,6 @@ def _startup_log():
     ctx.system.log_startup()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-UI_DIR = os.path.join(ROOT, "ui-web")
 
 
 class ItemRequest(BaseModel):
