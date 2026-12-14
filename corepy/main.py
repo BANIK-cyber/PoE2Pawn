@@ -678,6 +678,7 @@ def post_reload():
 class SettingsRequest(BaseModel):
     pobPath: str | None = None
     league: str | None = None
+    divineRate: float | None = None
 
 
 @app.get("/api/settings")
@@ -689,6 +690,7 @@ def get_settings():
         "detectedPob": settingsmod.detect_pob(),
         "effectivePob": settingsmod.effective_pob_path(),
         "league": cfg.get("league"),
+        "divineRate": cfg.get("divineRate") or 0,
         "pobAvailable": pobmod.available(),
         "pobError": getattr(pobmod, "POB_ERROR", None),
         "buildPath": cfg.get("buildPath"),
@@ -702,6 +704,8 @@ def post_settings(req: SettingsRequest):
         changes["pobPath"] = req.pobPath or None
     if req.league is not None:
         changes["league"] = req.league
+    if req.divineRate is not None:
+        changes["divineRate"] = req.divineRate
     cfg = settingsmod.save(**changes)
     applog.log(f"настройки: pobPath={cfg.get('pobPath')} league={cfg.get('league')}")
     needs_restart = bool(req.pobPath and req.pobPath != getattr(pobmod, "POB_DIR", None))
@@ -762,11 +766,38 @@ def get_economy():
                 "per_currency": c.get("per_currency"),
                 "best": bool(c.get("best")),
                 "note": c.get("note"),
+                "median": c.get("median"),
+                "divine": round(c["divine"], 2) if c.get("divine") is not None else None,
+                "url": c.get("url"),
             })
         items.sort(key=lambda x: (-(x["per_currency"] or 0), -x["dps"]))
-        return {"ok": True, "items": items}
+        return {"ok": True, "items": items, "divineRate": economymod.divine_rate()}
 
     return _cached("economy", compute)
+
+
+@app.get("/api/advisor")
+def get_advisor(budget: float | None = None, currency: str = "divine"):
+    """Этап 3.3: тройка лучших апгрейдов в рамках бюджета."""
+    def compute():
+        b, xml, calc = _effective()
+        if not b:
+            return {"ok": False, "error": "билд не загружен"}
+        try:
+            base = calc or pobmod.get_base(b["path"])
+            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+        except Exception as e:  # noqa: BLE001
+            applog.log_exc("advisor/dev", e)
+            return {"ok": False, "error": f"PoB: {e}"}
+
+        candidates = economymod.build_candidates(rows)
+        if not candidates:
+            return {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
+        economymod.price_candidates(candidates)
+        result = economymod.advisor(candidates, budget=budget, currency=currency)
+        return {"ok": True, **result, "budget": budget, "currency": currency}
+
+    return _cached(f"advisor|{budget}|{currency}", compute)
 
 
 @app.post("/api/is-item")

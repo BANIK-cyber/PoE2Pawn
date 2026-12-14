@@ -84,6 +84,12 @@
     <h2>С ЧЕГО НАЧАТЬ</h2>
     <div id="steps" class="list"></div>
     <h2>ЧТО ВЫГОДНЕЕ ЗА ВАЛЮТУ</h2>
+    <div class="row">
+      <span class="muted">бюджет:</span>
+      <input id="budget" type="number" step="0.5" value="2" style="width:90px">
+      <span class="muted">Divine</span>
+      <button id="btnAdvisor" class="primary">Советник по бюджету</button>
+    </div>
     <div id="economy" class="list"></div>
     <h2>ЧТО ДАСТ БОЛЬШЕ ВСЕГО</h2>
     <div id="dev" class="list"></div>
@@ -170,6 +176,10 @@
   <label class="field">
     <span>Лига (для цен трейда)</span>
     <input id="setLeague" type="text" placeholder="Conquerors of Wraeclast">
+  </label>
+  <label class="field">
+    <span>Курс: сколько хаоса в 1 Divine</span>
+    <input id="setDivineRate" type="number" step="1" placeholder="например 200">
   </label>
   <div class="row">
     <button id="btnSettingsSave" class="primary">Сохранить</button>

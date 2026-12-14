@@ -80,22 +80,25 @@ def build_query(row, status="any"):
 
 
 def _request(method, url, body=None):
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             if method == "POST":
                 r = requests.post(url, data=body, headers={"Content-Type": "application/json", "User-Agent": UA}, timeout=30)
             else:
                 r = requests.get(url, headers={"User-Agent": UA}, timeout=30)
-            if r.status_code == 429 and attempt < 2:
+            if r.status_code == 429:
+                # не ждём обещанные сотни секунд: честно сообщаем о лимите
                 wait = int(r.headers.get("Retry-After") or (30 + attempt * 30))
-                time.sleep(min(wait, 600))
-                continue
+                if attempt == 0 and wait <= 15:
+                    time.sleep(wait)
+                    continue
+                raise RuntimeError(f"трейд ограничил запросы, подожди {wait} с")
             r.raise_for_status()
             return r.json()
         except Exception:  # noqa: BLE001
-            if attempt == 2:
+            if attempt == 1:
                 raise
-            time.sleep(5)
+            time.sleep(2)
     return None
 
 
@@ -156,5 +159,16 @@ def price_for_query(query_json, league=None):
     if online_med is not None and mn <= online_med * 0.75:
         second = f"{mn:.0f}"
 
-    return {"text": f"{main_text} {cur}", "amount": main_text, "amount2": second,
-            "currency": cur, "count": len(prices)}
+    trade_url = f"https://www.pathofexile.com/trade2/search/poe2/{league_enc}/{search['id']}"
+    return {
+        "text": f"{main_text} {cur}",
+        "amount": main_text,
+        "amount2": second,
+        "currency": cur,
+        "count": len(prices),
+        "median": med,
+        "min": mn,
+        "onlineMedian": online_med,
+        "url": trade_url,
+        "searchId": search["id"],
+    }
