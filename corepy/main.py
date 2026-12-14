@@ -279,6 +279,10 @@ def get_plan():
         return {"ok": False, "error": "билд не загружен"}
     a = advicemod.build_advice(b)
     plan = advicemod.purchase_plan(a, b)
+    try:
+        trademod.attach_plan_links(plan)
+    except Exception as e:  # noqa: BLE001  (ссылка не должна ломать план)
+        applog.log_exc("plan/links", e)
     return {"ok": True, "plan": plan}
 
 
