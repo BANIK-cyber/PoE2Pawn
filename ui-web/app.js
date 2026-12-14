@@ -99,9 +99,19 @@ function renderDoctor(r) {
     const link = a.trade_url
       ? ` <a href="${esc(a.trade_url)}" target="_blank" style="color:var(--gold)">[Найти на Trade]</a>`
       : "";
+    const ex = a.extra || {};
+    let wiBtn = "";
+    if (a.kind === "support") {
+      const label = ex.label || a.detail || "";
+      if (label.includes(" → ")) {
+        wiBtn = `<button class="ghost small" data-wi="doc" data-kind="support" data-label="${esc(label)}">Примерить</button>`;
+      }
+    } else if (a.kind === "item" && ex.slot && ex.mod) {
+      wiBtn = `<button class="ghost small" data-wi="doc" data-kind="mod" data-slot="${esc(ex.slot)}" data-label="${esc(ex.mod)}">Примерить</button>`;
+    }
     return `<div class="doc-act">
       <div class="t">${esc(a.title)}: ${esc(a.detail)}${link}</div>
-      <div class="g">${esc(a.gain || "")}</div>
+      <div class="g">${esc(a.gain || "")} ${wiBtn}</div>
     </div>`;
   }).join("") || `<div class="muted">крупных улучшений не нашлось</div>`;
 
@@ -118,6 +128,14 @@ function renderDoctor(r) {
 }
 
 el("btnDoctor").addEventListener("click", () => loadDoctor(true));
+
+el("doctorBody").addEventListener("click", (e) => {
+  const btn = e.target.closest('button[data-wi="doc"]');
+  if (!btn) return;
+  const changes = changesFromButton(btn);
+  if (!changes.length) { el("doctorWhatif").innerHTML = `<div class="muted">не понял изменение</div>`; return; }
+  runWhatif(changes, "doctorWhatif");
+});
 
 async function loadAnalysis() {
   el("survival").innerHTML = `<div class="muted">Считаю через PoB…</div>`;
@@ -334,12 +352,95 @@ function renderDev() {
     const price = prices[key] ? priceBadge(prices[key]) : "";
     const sev = x.dps >= 5 ? "ok" : x.dps > 0 ? "mid" : "high";
     const sign = x.dps >= 0 ? "+" : "";
+    const tryBtn = x.kind === "mod" || x.kind === "support"
+      ? `<button class="ghost small" data-wi="dev" data-kind="${x.kind}"
+           data-slot="${esc(x.best_slot || "")}" data-label="${esc(x.label || "")}">Примерить</button>`
+      : "";
     return `<div class="row-item ${sev}">
       <div class="head"><span class="t">${i + 1}. ${esc(x.label)}</span>
-        <span class="val" style="color:${x.dps >= 5 ? "var(--green)" : x.dps > 0 ? "var(--amber)" : "var(--red)"}">${sign}${x.dps.toFixed(1)}% урона ${price}</span></div>
+        <span class="val" style="color:${x.dps >= 5 ? "var(--green)" : x.dps > 0 ? "var(--amber)" : "var(--red)"}">${sign}${x.dps.toFixed(1)}% урона ${price} ${tryBtn}</span></div>
     </div>`;
   }).join("") || `<div class="muted">нет вариантов</div>`;
 }
+
+// ---- What-if: примерка изменений ----
+const SLOT_RU_EN = { "кольцо 1": "Ring 1", "кольцо 2": "Ring 2", "амулет": "Amulet" };
+
+function stripSlotLabel(label) {
+  return String(label || "").split(" · ").pop();
+}
+
+function changesFromButton(node) {
+  const kind = node.dataset.kind;
+  if (kind === "support") {
+    const label = node.dataset.label || "";
+    const parts = label.split(" → ");
+    if (parts.length === 2) {
+      return [{ kind: "support", old_gem: parts[0].trim(), new_gem: parts[1].trim() }];
+    }
+    return [];
+  }
+  if (kind === "mod") {
+    const slotRu = node.dataset.slot || "";
+    const slot = SLOT_RU_EN[slotRu] || slotRu;
+    return [{ kind: "mod", slot, label: stripSlotLabel(node.dataset.label) }];
+  }
+  return [];
+}
+
+async function runWhatif(changes, containerId) {
+  const box = el(containerId);
+  box.innerHTML = `<div class="muted">считаю «было → стало» через PoB…</div>`;
+  const r = await api("/api/whatif", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ changes })
+  });
+  if (!r.ok) { box.innerHTML = `<div class="muted">${esc(r.error || "не получилось")}</div>`; return; }
+  renderWhatif(r, box);
+}
+
+function renderWhatif(r, box) {
+  const fmt = (v) => Number(v || 0).toLocaleString("ru-RU", { maximumFractionDigits: 1 });
+  const row = (name, key) => {
+    const b = r.before[key], a = r.after[key];
+    const pct = r.delta_pct[key];
+    let color = "var(--muted)";
+    if (pct > 0.05) color = "var(--green)";
+    if (pct < -0.05) color = "var(--red)";
+    if ((key === "fire" || key === "cold" || key === "light") && a < 75) color = "var(--red)";
+    const sign = pct > 0 ? "+" : "";
+    return `<tr>
+      <td>${name}</td><td class="num">${fmt(b)}</td><td class="num">${fmt(a)}</td>
+      <td class="num" style="color:${color}">${sign}${pct.toFixed(1)}%</td></tr>`;
+  };
+  const warns = (r.warnings || []).map(w =>
+    `<div class="wi-warn">⚠ ${esc(w.message)}</div>`).join("");
+  const errs = (r.errors || []).map(e =>
+    `<div class="wi-warn">${esc(e.error || JSON.stringify(e))}</div>`).join("");
+  box.innerHTML = `
+    <div class="wi-title">Было → Стало</div>
+    <table class="diff-table">
+      <tr><th>ПОКАЗАТЕЛЬ</th><th class="num">БЫЛО</th><th class="num">СТАЛО</th><th class="num">Δ</th></tr>
+      ${row("Урон (DPS)", "dps")}
+      ${row("EHP", "ehp")}
+      ${row("Жизнь", "life")}
+      ${row("Энергощит", "es")}
+      ${row("Огонь", "fire")}
+      ${row("Холод", "cold")}
+      ${row("Молния", "light")}
+      ${row("Хаос", "chaos")}
+    </table>
+    ${warns}${errs}`;
+}
+
+el("dev").addEventListener("click", (e) => {
+  const btn = e.target.closest('button[data-wi="dev"]');
+  if (!btn) return;
+  const changes = changesFromButton(btn);
+  if (!changes.length) { el("devWhatif").innerHTML = `<div class="muted">не понял изменение</div>`; return; }
+  runWhatif(changes, "devWhatif");
+});
 
 async function loadTree() {
   el("devStatus").textContent = "перебираю узлы (до 10 секунд)…";

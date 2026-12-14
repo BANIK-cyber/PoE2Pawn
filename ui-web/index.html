@@ -40,10 +40,14 @@
   <section id="tab-build" class="tab active">
     <div id="doctor" class="doctor">
       <div class="doc-head">
-        <div class="doc-title">Build Doctor</div>
+        <div>
+          <div class="doc-title">Build Doctor · Здоровье билда</div>
+          <div class="muted" style="font-size:11.5px">оценка 0–100 — это здоровье билда, а не потолок урона</div>
+        </div>
         <button id="btnDoctor" class="primary small">Пересчитать</button>
       </div>
       <div id="doctorBody"><div class="muted">нажми «Пересчитать» — это займёт до минуты</div></div>
+      <div id="doctorWhatif" class="whatif"></div>
     </div>
     <div id="buildStats" class="grid"></div>
     <div class="two uneven">
@@ -101,6 +105,7 @@
     <div id="economy" class="list"></div>
     <h2>ЧТО ДАСТ БОЛЬШЕ ВСЕГО</h2>
     <div id="dev" class="list"></div>
+    <div id="devWhatif" class="whatif"></div>
     <h2>ДЕРЕВО: ЧТО ВЗЯТЬ</h2>
     <div id="tree" class="list"></div>
   </section>
