@@ -16,12 +16,13 @@ from fastapi.testclient import TestClient
 from corepy import dev as devmod
 from corepy import economy as economymod
 from corepy import main as mainmod
-from corepy import trade as trademod
 from corepy.engine import pob as pobmod
 from corepy.main import app
 from corepy.store import paths
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
+
+from corepy.market import trade as trademod  # noqa: E402
 
 BASE_CALC = {
     "dps": 10000.0, "dot": 0.0, "ehp": 5000.0, "life": 1500.0, "es": 500.0,
@@ -537,9 +538,11 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
     price = {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
     calls = []
+    leagues = []
 
-    def fake_price(query):
+    def fake_price(query, league=None):
         calls.append(query)
+        leagues.append(league)
         return dict(price)
 
     monkeypatch.setattr(trademod, "price_for_query", fake_price)
@@ -551,6 +554,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     assert first.status_code == 200
     assert first.json() == {"ok": True, "prices": {"ring-life": price}}
     assert len(calls) == 1
+    assert leagues == [trademod.DEFAULT_LEAGUE]
 
     cache_path = Path(paths.WRITABLE) / "data" / "prices.json"
     assert cache_path.is_file()
@@ -562,7 +566,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
     trademod._prices = None
     trademod._prices_saved = None
 
-    def forbidden(_query):
+    def forbidden(_query, **_kwargs):
         raise AssertionError("цену должны взять из кэша")
 
     monkeypatch.setattr(trademod, "price_for_query", forbidden)
@@ -574,7 +578,7 @@ def test_prices_success_and_cache_saved(client, monkeypatch, tmp_path):
 def test_prices_row_error_does_not_break_other_rows(client, monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
 
-    def fake_price(query):
+    def fake_price(query, **_kwargs):
         if "explicit.stat_3372524247" in query:
             raise RuntimeError("трейд лёг")
         return {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
@@ -596,6 +600,50 @@ def test_prices_row_error_does_not_break_other_rows(client, monkeypatch, tmp_pat
     assert body["prices"]["good"] == {
         "text": "1 divine", "amount": "1", "currency": "divine", "count": 1,
     }
+
+
+def test_prices_passes_league_from_config(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+    (tmp_path / "config.json").write_text(
+        json.dumps({"league": "Test League"}), encoding="utf-8"
+    )
+    calls = []
+    price = {"text": "1 divine", "amount": "1", "currency": "divine", "count": 1}
+
+    def fake_price(query, league=None):
+        calls.append((query, league))
+        return dict(price)
+
+    monkeypatch.setattr(trademod, "price_for_query", fake_price)
+    payload = {"rows": [{
+        "key": "ring-life", "cat": "accessory.ring",
+        "stats": [{"text": "# to maximum Life", "min": 50}],
+    }]}
+
+    response = client.post("/api/prices", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "prices": {"ring-life": price}}
+    assert len(calls) == 1
+    assert calls[0][1] == "Test League"
+
+
+def test_prices_without_known_stats_skips_row(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "WRITABLE", str(tmp_path))
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("для неизвестного стата Trade не вызывается")
+
+    monkeypatch.setattr(trademod, "price_for_query", forbidden)
+    payload = {"rows": [{
+        "key": "unknown", "cat": "accessory.ring",
+        "stats": [{"text": "#% to Unknown Modifier", "min": 10}],
+    }]}
+
+    response = client.post("/api/prices", json=payload)
+
+    assert response.status_code == 200
+    assert response.json() == {"ok": True, "prices": {}}
 
 
 # ---------- /api/whatif ----------

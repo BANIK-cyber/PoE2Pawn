@@ -6,7 +6,8 @@
 import time
 
 from . import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
-from . import trade as trademod
+from .market import rates
+from .market import trade as trademod
 from .store import config
 
 SLOT_CATEGORY = {
@@ -49,14 +50,15 @@ def divine_rate():
     """
     cfg = config.load()
     try:
-        manual = float(cfg.get("divineRate") or DEFAULT_DIVINE_RATE)
+        value = float(cfg.get("divineRate") or 0)
     except (TypeError, ValueError):
-        manual = DEFAULT_DIVINE_RATE
-    if manual and manual > 0:
+        value = 0
+    manual = value if value > 0 else None
+    if manual is not None:
         return manual
     try:
-        from . import rates
-        return rates.get_rate()
+        league = cfg.get("league") or trademod.DEFAULT_LEAGUE
+        return rates.get_rate(manual_rate=manual, league=league)
     except Exception:  # noqa: BLE001
         return DEFAULT_DIVINE_RATE
 
@@ -197,6 +199,7 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
     cache = trademod.load_prices() if use_cache else {}
     fetched = False
     rate = divine_rate()
+    league = config.load().get("league") or trademod.DEFAULT_LEAGUE
     started = time.time()
 
     for cand in candidates:
@@ -223,7 +226,7 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
                 apply_metrics(cand, rate)
                 continue
             try:
-                price = trademod.price_for_query(query)
+                price = trademod.price_for_query(query, league=league)
                 cache[key] = price
                 fetched = True
             except Exception as e:  # noqa: BLE001

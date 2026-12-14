@@ -1,17 +1,15 @@
 """Автоматический курс Divine.
 
-Порядок: ручной divineRate из настроек → кэш (2 часа) → запрос к API биржи.
+Порядок: ручной курс, переданный потребителем, → кэш (2 часа) → запрос к API биржи.
 Любая ошибка сети даёт 0 — то есть прежнее поведение «курс недоступен».
 """
 import json
-import os
 import statistics
-import time
 from datetime import datetime, timedelta
 
 import requests
 
-from .store import config, paths
+from ..store import paths
 
 TTL_HOURS = 2
 TIMEOUT = 4
@@ -49,13 +47,6 @@ def _write_cache(rate, source):
         _cache = {"rate": rate, "saved": saved, "source": source}
     except Exception:  # noqa: BLE001
         pass
-
-
-def _league():
-    try:
-        return config.load().get("league") or "Conquerors of Wraeclast"
-    except Exception:  # noqa: BLE001
-        return "Conquerors of Wraeclast"
 
 
 def _fetch_trade(league):
@@ -127,9 +118,8 @@ def _fetch_scout(league):
     return divine if divine and divine > 1 else None
 
 
-def fetch_rate(league=None):
+def fetch_rate(league):
     """Пробует источники по очереди. Возвращает (rate, source) или (None, None)."""
-    league = league or _league()
     for name, fn in (("trade-exchange", _fetch_trade), ("poe2scout", _fetch_scout)):
         try:
             rate = fn(league)
@@ -140,19 +130,10 @@ def fetch_rate(league=None):
     return None, None
 
 
-def manual_rate():
-    try:
-        value = float(config.load().get("divineRate") or 0)
-        return value if value > 0 else None
-    except (TypeError, ValueError):
-        return None
-
-
-def get_rate(force=False, league=None):
+def get_rate(*, manual_rate: float | None, league: str, force: bool = False) -> float:
     """Курс хаоса за 1 Divine. 0 — курс недоступен."""
-    manual = manual_rate()
-    if manual:
-        return manual
+    if manual_rate and manual_rate > 0:
+        return float(manual_rate)
 
     if not force:
         cached = _read_cache()
@@ -169,10 +150,9 @@ def get_rate(force=False, league=None):
     return 0.0
 
 
-def status():
+def status(manual_rate: float | None = None):
     """Для UI: откуда курс и когда обновлён."""
-    manual = manual_rate()
-    if manual:
-        return {"rate": manual, "source": "manual"}
+    if manual_rate and manual_rate > 0:
+        return {"rate": float(manual_rate), "source": "manual"}
     cached = _read_cache()
     return {"rate": cached.get("rate") or 0, "source": cached.get("source") or "unavailable"}

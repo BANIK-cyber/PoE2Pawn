@@ -10,11 +10,12 @@ from pathlib import Path
 
 import pytest
 
-from corepy import trade
 from corepy.store import applied, applog, config, history, paths
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
 FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
+
+from corepy.market import trade  # noqa: E402
 
 
 class _FrozenDateTime(datetime):

@@ -20,9 +20,9 @@ from . import dev as devmod
 from . import doctor as doctormod
 from . import economy as economymod
 from . import overlay as overlaymod
-from . import trade as trademod
 from . import whatif as whatifmod
 from .engine import pob as pobmod
+from .market import trade as trademod
 from .store import applied as appliedmod
 from .store import applog, paths
 from .store import config as settingsmod
@@ -266,7 +266,8 @@ def get_plan():
     a = advicemod.build_advice(b)
     plan = advicemod.purchase_plan(a, b)
     try:
-        trademod.attach_plan_links(plan)
+        league = settingsmod.load().get("league") or trademod.DEFAULT_LEAGUE
+        trademod.attach_plan_links(plan, league=league)
     except Exception as e:  # noqa: BLE001  (ссылка не должна ломать план)
         applog.log_exc("plan/links", e)
     return {"ok": True, "plan": plan}
@@ -493,6 +494,7 @@ def post_ref(req: RefRequest):
 @app.post("/api/prices")
 def post_prices(req: PricesRequest):
     cache = trademod.load_prices()
+    league = settingsmod.load().get("league") or trademod.DEFAULT_LEAGUE
     out = {}
     fetched = False
     for row in req.rows:
@@ -503,7 +505,7 @@ def post_prices(req: PricesRequest):
         if not q:
             continue
         try:
-            out[row.key] = trademod.price_for_query(q)
+            out[row.key] = trademod.price_for_query(q, league=league)
             cache[row.key] = out[row.key]
             fetched = True
         except Exception as e:  # noqa: BLE001

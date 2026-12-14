@@ -223,7 +223,7 @@ def test_plan_contract(client):
 
 
 def test_plan_survives_trade_link_error(client, monkeypatch):
-    def boom(_plan):
+    def boom(*_args, **_kwargs):
         raise RuntimeError("ссылка упала")
 
     monkeypatch.setattr(mainmod.trademod, "attach_plan_links", boom)
@@ -279,6 +279,21 @@ def test_plan_without_trade_data_has_null_trade_url_and_note(client, monkeypatch
     item = body["plan"][0]
     assert item["trade_url"] is None
     assert "недостаточно данных" in item["trade_note"]
+
+
+def test_plan_passes_league_from_config(client):
+    _update_config({"league": "Test League"})
+
+    response = client.get("/api/plan")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["plan"]
+    for item in body["plan"]:
+        assert item["trade_url"].startswith(
+            "https://www.pathofexile.com/trade2/search/poe2/Test%20League/"
+        )
 
 
 def test_analyze_contract(client):

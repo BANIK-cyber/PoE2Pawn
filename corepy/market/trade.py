@@ -3,13 +3,13 @@ import base64
 import json
 import os
 import time
-import urllib.parse
 import zlib
 from datetime import datetime, timedelta
 
 import requests
 
-from .store import paths
+from ..store import paths
+
 PRICES_TTL_MIN = 60
 DEFAULT_LEAGUE = "Conquerors of Wraeclast"
 UA = "PoE2Pawn/1.0 (personal build advisor)"
@@ -79,7 +79,7 @@ def stat_id(text):
 
 def build_query(row, status="any"):
     """row = {cat, stats:[{text,min}]} → JSON-строка запроса трейда."""
-    smap = stats_map()
+    stats_map()
     filters = []
     for s in row.get("stats") or []:
         sid = stat_id(s.get("text"))
@@ -109,17 +109,17 @@ def encode_query(query_json: str) -> str:
     return base64.urlsafe_b64encode(blob).decode("ascii").rstrip("=")
 
 
-def search_url(search_id: str, league=None) -> str:
-    league_enc = requests.utils.quote(league or current_league())
+def search_url(search_id: str, league: str) -> str:
+    league_enc = requests.utils.quote(league)
     return f"https://www.pathofexile.com/trade2/search/poe2/{league_enc}/{search_id}"
 
 
-def url_for_query(query_json: str, league=None) -> str:
+def url_for_query(query_json: str, league: str) -> str:
     """Готовая ссылка на сайт трейда по JSON запроса."""
     return search_url(encode_query(query_json), league)
 
 
-def attach_plan_links(plan, league=None):
+def attach_plan_links(plan, league: str):
     """Добавляет trade_url и причину его отсутствия к пунктам плана закупки."""
     for p in plan or []:
         p["trade_url"] = None
@@ -158,19 +158,10 @@ def _request(method, url, body=None):
             if attempt == 1:
                 raise
             time.sleep(2)
-    return None
+    return None  # pragma: no cover  (недостижимо: цикл всегда возвращает или бросает)
 
 
-def current_league():
-    try:
-        from .store import config
-        return config.load().get("league") or DEFAULT_LEAGUE
-    except Exception:  # noqa: BLE001
-        return DEFAULT_LEAGUE
-
-
-def price_for_query(query_json, league=None):
-    league = league or current_league()
+def price_for_query(query_json, league):
     league_enc = requests.utils.quote(league)
     search = _request("POST", f"{BASE}/search/{league_enc}", query_json)
     if not search or not search.get("id") or not search.get("result"):

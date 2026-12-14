@@ -96,7 +96,7 @@ def test_dev_does_not_depend_on_trade(client, monkeypatch):
     """Падение трейда не должно ломать расчёты развития."""
     monkeypatch.setattr(mainmod.devmod, "measure", lambda *a, **k: [])
 
-    def boom(_query):
+    def boom(_query, *_args, **_kwargs):
         raise RuntimeError("trade is down")
 
     monkeypatch.setattr(mainmod.trademod, "price_for_query", boom)

@@ -7,7 +7,8 @@ from pathlib import Path
 import pytest
 
 import corepy.main as mainmod  # noqa: F401  # импорт идёт после подмены в conftest
-from corepy import parser, trade
+from corepy import parser
+from corepy.market import trade
 from corepy.engine import pob as pobmod
 from corepy.store import config, paths
 

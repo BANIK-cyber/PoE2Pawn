@@ -1,7 +1,7 @@
 """Golden-снимки курса Divine: ручной → кэш 2 ч → сеть → 0 и status().
 
-Время заморожено через подмену datetime в модуле rates; файлы кэша и
-config.json пишутся во временный WRITABLE, сеть подменяется на месте.
+Время заморожено через подмену datetime в модуле rates; файлы кэша
+пишутся во временный WRITABLE, сеть подменяется на месте.
 Ожидаемые результаты и полные файлы лежат в
 tests/fixtures/golden_formats/rates_golden.json и divine-rate.json.
 """
@@ -11,11 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from corepy import rates
-from corepy.store import paths
+from corepy.store import config, paths
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
 FIXED_NOW = datetime(2026, 12, 14, 12, 0, 0)
+
+from corepy.market import rates  # noqa: E402
 
 
 class _FrozenDateTime(datetime):
@@ -51,18 +52,15 @@ def writable(monkeypatch, tmp_path):
 
 
 def test_manual_rate_wins_over_cache_and_network(monkeypatch, writable):
-    """Ручной divineRate из настроек важнее свежего кэша и сети."""
+    """Ручной курс, переданный параметром, важнее свежего кэша и сети."""
     golden = _golden()
     (writable / "data" / "divine-rate.json").write_text(
         (FIXTURES / "divine-rate.json").read_text(encoding="utf-8"), encoding="utf-8"
     )
-    (writable / "config.json").write_text(
-        json.dumps({"divineRate": golden["manual_rate"]}), encoding="utf-8"
-    )
     monkeypatch.setattr(rates, "fetch_rate", _network_forbidden)
 
-    assert rates.get_rate() == golden["get_rate_manual"]
-    assert rates.status() == golden["status_manual"]
+    assert rates.get_rate(manual_rate=golden["manual_rate"], league="Test League") == golden["get_rate_manual"]
+    assert rates.status(manual_rate=golden["manual_rate"]) == golden["status_manual"]
 
 
 def test_fresh_cache_is_used_without_network(monkeypatch, writable):
@@ -73,7 +71,7 @@ def test_fresh_cache_is_used_without_network(monkeypatch, writable):
     )
     monkeypatch.setattr(rates, "fetch_rate", _network_forbidden)
 
-    assert rates.get_rate() == golden["get_rate_cache"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["get_rate_cache"]
     assert rates.status() == golden["status_cache"]
 
 
@@ -85,7 +83,7 @@ def test_cache_without_source_reports_cache_source(monkeypatch, writable):
     )
     monkeypatch.setattr(rates, "fetch_rate", _network_forbidden)
 
-    assert rates.get_rate() == golden["get_rate_cache_without_source"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["get_rate_cache_without_source"]
     assert rates.status() == golden["status_cache_without_source"]
 
 
@@ -100,7 +98,7 @@ def test_stale_cache_is_fetched_and_rewritten(monkeypatch, writable):
 
     monkeypatch.setattr(rates, "fetch_rate", fake_fetch)
 
-    assert rates.get_rate() == golden["stale_fetch"]["rate"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["stale_fetch"]["rate"]
     assert cache_path.read_text(encoding="utf-8") == json.dumps(golden["stale_rewritten"])
     assert rates.status() == golden["status_after_stale_refresh"]
 
@@ -116,7 +114,7 @@ def test_broken_cache_is_fetched_and_rewritten(monkeypatch, writable):
 
     monkeypatch.setattr(rates, "fetch_rate", fake_fetch)
 
-    assert rates.get_rate() == golden["broken_fetch"]["rate"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["broken_fetch"]["rate"]
     assert cache_path.read_text(encoding="utf-8") == json.dumps(golden["broken_rewritten"])
     assert rates.status() == golden["status_after_broken_refresh"]
 
@@ -131,7 +129,7 @@ def test_network_error_gives_zero_and_unavailable_status(monkeypatch, writable):
 
     monkeypatch.setattr(rates, "fetch_rate", failing_fetch)
 
-    assert rates.get_rate() == golden["get_rate_unavailable"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["get_rate_unavailable"]
     assert rates.status() == golden["status_unavailable"]
 
 
@@ -144,7 +142,7 @@ def test_no_source_found_gives_zero(monkeypatch, writable):
 
     monkeypatch.setattr(rates, "fetch_rate", no_rate)
 
-    assert rates.get_rate() == golden["get_rate_unavailable"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["get_rate_unavailable"]
     assert not (writable / "data" / "divine-rate.json").exists()
 
 
@@ -160,12 +158,12 @@ def test_stale_cache_with_network_error_gives_zero(monkeypatch, writable):
 
     monkeypatch.setattr(rates, "fetch_rate", failing_fetch)
 
-    assert rates.get_rate() == golden["get_rate_unavailable"]
+    assert rates.get_rate(manual_rate=None, league="Test League") == golden["get_rate_unavailable"]
     assert rates.status() == golden["status_unavailable"]
 
 
 def test_status_never_calls_network(monkeypatch, writable):
-    """status() читает только настройки и кэш и не обращается к сети."""
+    """status() читает только кэш и не обращается к сети."""
     golden = _golden()
     monkeypatch.setattr(rates, "fetch_rate", _network_forbidden)
 
@@ -177,6 +175,23 @@ def test_status_never_calls_network(monkeypatch, writable):
 
     cache_path.write_text(golden["broken_cache_text"], encoding="utf-8")
     assert rates.status() == golden["status_unavailable"]  # кэш битый
+
+
+def test_rates_do_not_read_config(monkeypatch, writable):
+    """Курс берёт ручной курс и лигу параметрами и не читает config."""
+    golden = _golden()
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("market не должен читать config")
+
+    monkeypatch.setattr(config, "load", forbidden)
+    monkeypatch.setattr(config, "detect_pob", forbidden)
+    monkeypatch.setattr(rates, "fetch_rate", _network_forbidden)
+
+    assert rates.get_rate(manual_rate=golden["manual_rate"], league="Test League") == golden["get_rate_manual"]
+    assert rates.status(manual_rate=golden["manual_rate"]) == golden["status_manual"]
+    assert rates.status(manual_rate=None) == golden["status_unavailable"]
+    assert not (writable / "data" / "divine-rate.json").exists()
 
 
 def test_fetch_rate_prefers_trade_exchange(monkeypatch):
