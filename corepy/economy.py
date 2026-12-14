@@ -42,11 +42,22 @@ def _category(slot_ru):
 
 
 def divine_rate():
-    """Сколько хаоса в одном Divine. 0 — конвертация выключена."""
+    """Сколько хаоса в одном Divine.
+
+    Ручной divineRate из настроек важнее; если его нет — берём авто-курс
+    (кэш 2 часа, при ошибке сети 0).
+    """
     cfg = settings.load()
     try:
-        return float(cfg.get("divineRate") or DEFAULT_DIVINE_RATE)
+        manual = float(cfg.get("divineRate") or DEFAULT_DIVINE_RATE)
     except (TypeError, ValueError):
+        manual = DEFAULT_DIVINE_RATE
+    if manual and manual > 0:
+        return manual
+    try:
+        from . import rates
+        return rates.get_rate()
+    except Exception:  # noqa: BLE001
         return DEFAULT_DIVINE_RATE
 
 
@@ -78,7 +89,40 @@ def to_divine(amount, currency, rate):
     return None
 
 
-def build_candidates(rows, limit=6):
+def _slot_resists(slots, slot_ru):
+    """Суммарные стихийные резисты на текущем предмете слота."""
+    if not slots:
+        return 0.0
+    name = None
+    for slot, ru in SLOT_RU.items():
+        if ru == slot_ru:
+            name = slot
+            break
+    if not name:
+        return 0.0
+    item = slots.get(name) or {}
+    stats = item.get("stats") or {}
+    try:
+        return float(stats.get("fire", 0) or 0) + float(stats.get("cold", 0) or 0) \
+            + float(stats.get("light", 0) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def resistance_filter(res_sum, keep_ratio=0.75, threshold=30.0):
+    """Требование сохранить резисты при поиске замены.
+
+    Возвращает стат-фильтр для трейда или None, если предмет «пустой».
+    """
+    if res_sum is None or res_sum < threshold:
+        return None
+    need = int(round(res_sum * keep_ratio))
+    if need <= 0:
+        return None
+    return {"text": "#% total Elemental Resistance", "min": need}
+
+
+def build_candidates(rows, limit=6, slots=None):
     """Оставляет только моды на шмот, которые можно искать в трейде."""
     out = []
     for row in rows:
@@ -92,6 +136,7 @@ def build_candidates(rows, limit=6):
         cat = _category(slot)
         if not cat:
             continue
+        res_sum = _slot_resists(slots, slot)
         out.append({
             "slot": slot,
             "label": row.get("label"),
@@ -103,6 +148,9 @@ def build_candidates(rows, limit=6):
             # «просто мод» стоит 1 алх; для украшений требуем ещё и жизнь
             "extra": ({"text": "# to maximum Life", "min": 70}
                       if cat.startswith("accessory.") else None),
+            # чтобы не покупать «пустую болванку», сохраняем резисты текущего предмета
+            "res_filter": resistance_filter(res_sum),
+            "res_sum": res_sum,
         })
     out.sort(key=lambda r: -r["dps"])
     return out[:limit]
@@ -158,14 +206,16 @@ def price_candidates(candidates, time_budget=25.0, use_cache=True):
             cand["price_divine"] = None
             cand["dps_per_divine"] = None
             continue
-        key = f"eco2|{cand['slot']}|{cand['stat']}|{cand['min']}|{bool(cand.get('extra'))}"
+        key = (f"eco3|{cand['slot']}|{cand['stat']}|{cand['min']}|"
+               f"{bool(cand.get('extra'))}|{(cand.get('res_filter') or {}).get('min', 0)}")
         price = cache.get(key) if use_cache else None
         from_cache = price is not None
         if price is None:
             query = trademod.build_query({
                 "cat": cand["cat"],
                 "stats": ([{"text": cand["stat"], "min": cand["min"]}]
-                          + ([cand["extra"]] if cand.get("extra") else [])),
+                          + ([cand["extra"]] if cand.get("extra") else [])
+                          + ([cand["res_filter"]] if cand.get("res_filter") else [])),
             })
             if not query:
                 cand["price"] = None

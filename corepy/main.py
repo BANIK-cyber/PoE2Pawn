@@ -744,7 +744,7 @@ def get_economy():
             applog.log_exc("economy/dev", e)
             return {"ok": False, "error": f"PoB: {e}"}
 
-        candidates = economymod.build_candidates(rows)
+        candidates = economymod.build_candidates(rows, slots=b.get("slots"))
         if not candidates:
             return {"ok": True, "items": [], "note": "нет модов на шмот для оценки"}
         economymod.price_candidates(candidates)
@@ -796,7 +796,7 @@ def get_advisor(budget: float | None = None, currency: str = "divine", mode: str
             applog.log_exc("advisor/dev", e)
             return {"ok": False, "error": f"PoB: {e}"}
 
-        candidates = economymod.build_candidates(rows)
+        candidates = economymod.build_candidates(rows, slots=b.get("slots"))
         if not candidates:
             return {"ok": True, "advice": [], "note": "нет модов на шмот для оценки"}
         economymod.price_candidates(candidates)
