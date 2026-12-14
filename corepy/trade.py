@@ -1,7 +1,10 @@
 """Порт Trade.ps1 + TradePrice.ps1: запросы к официальному трейду."""
+import base64
 import json
 import os
 import time
+import urllib.parse
+import zlib
 from datetime import datetime, timedelta
 
 import requests
@@ -96,6 +99,45 @@ def build_query(row, status="any"):
     return json.dumps(query, separators=(",", ":"))
 
 
+# ---- единый генератор публичных ссылок на поиск трейда ---------------------
+
+def encode_query(query_json: str) -> str:
+    """Id поиска: base64url(gzip(json запроса)) — так его понимает сайт трейда."""
+    raw = (query_json or "").encode("utf-8")
+    comp = zlib.compressobj(6, zlib.DEFLATED, 31)
+    blob = comp.compress(raw) + comp.flush()
+    return base64.urlsafe_b64encode(blob).decode("ascii").rstrip("=")
+
+
+def search_url(search_id: str, league=None) -> str:
+    league_enc = requests.utils.quote(league or current_league())
+    return f"https://www.pathofexile.com/trade2/search/poe2/{league_enc}/{search_id}"
+
+
+def url_for_query(query_json: str, league=None) -> str:
+    """Готовая ссылка на сайт трейда по JSON запроса."""
+    return search_url(encode_query(query_json), league)
+
+
+def attach_plan_links(plan, league=None):
+    """Добавляет trade_url и причину его отсутствия к пунктам плана закупки."""
+    for p in plan or []:
+        p["trade_url"] = None
+        p["trade_note"] = None
+        if not p.get("cat") or not p.get("stats"):
+            p["trade_note"] = "недостаточно данных для ссылки: нет категории или статов"
+            continue
+        try:
+            query = build_query({"cat": p["cat"], "stats": p["stats"]})
+        except Exception:  # noqa: BLE001
+            query = None
+        if not query:
+            p["trade_note"] = "ни один стат не найден в справочнике трейда"
+            continue
+        p["trade_url"] = url_for_query(query, league)
+    return plan
+
+
 def _request(method, url, body=None):
     for attempt in range(2):
         try:
@@ -176,7 +218,7 @@ def price_for_query(query_json, league=None):
     if online_med is not None and mn <= online_med * 0.75:
         second = f"{mn:.0f}"
 
-    trade_url = f"https://www.pathofexile.com/trade2/search/poe2/{league_enc}/{search['id']}"
+    trade_url = search_url(search["id"], league)
     return {
         "text": f"{main_text} {cur}",
         "amount": main_text,
