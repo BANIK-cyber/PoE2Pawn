@@ -68,17 +68,20 @@ MAIN_ALLOWED_IMPORTS = (
     "fastapi",
     "pydantic",
     "corepy.app",
-    "corepy.store.paths",
+    "corepy.web",
     "corepy.store.applog",
 )
 MAIN_FORBIDDEN_IMPORTS = (
     "corepy.calc",
     "corepy.engine",
     "corepy.market",
+    "corepy.store.paths",
     "corepy.store.config",
     "corepy.store.datasets",
     "corepy.store.history",
     "corepy.store.applied",
+    "corepy.desktop",
+    BRIDGE,
 )
 MAIN_REMOVED_WRAPPERS = frozenset({
     "_load_build",
@@ -92,6 +95,49 @@ MAIN_REMOVED_WRAPPERS = frozenset({
     "_build_path",
     "_heavy_cache",
 })
+WEB_PACKAGE_FILES = (
+    "__init__.py",
+    "schemas.py",
+    "routes_system.py",
+    "routes_overlay.py",
+    "routes_build.py",
+    "routes_items.py",
+    "routes_compare.py",
+    "routes_growth.py",
+    "routes_static.py",
+)
+WEB_API_ROUTE_MODULES = (
+    "routes_system",
+    "routes_overlay",
+    "routes_build",
+    "routes_items",
+    "routes_growth",
+    "routes_compare",
+)
+WEB_ROUTE_MODULES = (*WEB_API_ROUTE_MODULES, "routes_static")
+WEB_ALLOWED_IMPORTS = (
+    "fastapi",
+    "pydantic",
+    "corepy.web",
+    "corepy.app",
+)
+WEB_STATIC_STORE_IMPORT = "corepy.store.paths"
+EXPECTED_REQUEST_MODELS = frozenset({
+    "ItemRequest",
+    "RefRequest",
+    "PriceRow",
+    "PricesRequest",
+    "OverlayRequest",
+    "ImportRequest",
+    "SwitchRequest",
+    "CompareItemsRequest",
+    "OverlaySettings",
+    "ApplyRequest",
+    "UnapplyRequest",
+    "SettingsRequest",
+    "WhatIfRequest",
+    "CompareRequest",
+})
 HISTORY_ALLOWED_IMPORTS = ("corepy.store.paths",)
 HISTORY_REMOVED_FUNCTIONS = frozenset({
     "import_build",
@@ -100,6 +146,16 @@ HISTORY_REMOVED_FUNCTIONS = frozenset({
     "build_title",
 })
 LOWER_LAYERS = ("calc", "engine", "market", "store")
+DESKTOP = CORE / "desktop"
+DESKTOP_MODULES = (
+    "__init__.py",
+    "launcher.py",
+    "native_window.py",
+    "overlay_app.py",
+    "hotkey_app.py",
+    "overlay.py",
+)
+DESKTOP_WRAPPERS = ("launcher.py", "overlay_app.py", "hotkey_app.py")
 
 
 def _py_files(*roots):
@@ -172,6 +228,43 @@ def _import_targets(path):
     return targets
 
 
+def _module_scope_imported_names(path):
+    """Абсолютные имена импортов на уровне модуля.
+
+    Импорты внутри функций и классов не учитываются: ленивые импорты
+    ``corepy.app``/``corepy.main`` в desktop-модулях разрешены.
+    """
+    package = list(path.relative_to(ROOT).with_suffix("").parts[:-1])
+    names = []
+
+    def visit(node):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return
+        if isinstance(node, ast.Import):
+            names.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                up = node.level - 1
+                base_parts = list(package[:-up] if up else package)
+                if node.module:
+                    base_parts.extend(node.module.split("."))
+                base = ".".join(base_parts)
+            else:
+                base = node.module or ""
+            if base:
+                names.append(base)
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                names.append(f"{base}.{alias.name}" if base else alias.name)
+        for child in ast.iter_child_nodes(node):
+            visit(child)
+
+    for node in _tree(path).body:
+        visit(node)
+    return names
+
+
 def _top_level_functions(path):
     return {
         node.name
@@ -216,6 +309,19 @@ def _call_name(node):
     if isinstance(node.func, ast.Attribute):
         return node.func.attr
     return None
+
+
+def _is_main_guard(test):
+    return (
+        isinstance(test, ast.Compare)
+        and isinstance(test.left, ast.Name)
+        and test.left.id == "__name__"
+        and len(test.ops) == 1
+        and isinstance(test.ops[0], ast.Eq)
+        and len(test.comparators) == 1
+        and isinstance(test.comparators[0], ast.Constant)
+        and test.comparators[0].value == "__main__"
+    )
 
 
 def _literal_strings(node):
@@ -632,11 +738,12 @@ def test_main_does_not_import_lower_layers():
 def test_main_imports_app_and_storage_modules():
     targets = _import_targets(CORE / "main.py")
     assert any(_is_module_or_child(name, "corepy.app") for name in targets)
-    assert "corepy.store.paths" in targets
     assert "corepy.store.applog" in targets
+    assert any(_is_module_or_child(name, "corepy.web") for name in targets)
+    assert "corepy.store.paths" not in targets
 
 
-def test_main_has_no_transitional_wrappers_and_builds_context():
+def test_main_has_no_transitional_wrappers():
     path = CORE / "main.py"
     source = path.read_text(encoding="utf-8")
     found = set()
@@ -651,9 +758,160 @@ def test_main_has_no_transitional_wrappers_and_builds_context():
         elif isinstance(node, ast.Attribute) and node.attr in MAIN_REMOVED_WRAPPERS:
             found.add(node.attr)
     assert found == set()
-    assert "create_context" in source
-    assert "ctx = create_context()" in source
     assert "_heavy_cache" not in source
+
+
+def test_main_is_thin_assembly_point_without_routes_or_models():
+    path = CORE / "main.py"
+    source = path.read_text(encoding="utf-8")
+    tree = _tree(path)
+    route_methods = {
+        "get",
+        "post",
+        "put",
+        "delete",
+        "patch",
+        "options",
+        "head",
+        "api_route",
+        "websocket",
+    }
+    route_decorators = []
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        for decorator in node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if isinstance(target, ast.Attribute) and target.attr in route_methods:
+                route_decorators.append((node.name, target.attr))
+    assert route_decorators == []
+    assert [node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)] == []
+    call_names = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        if isinstance(node.func, ast.Attribute):
+            call_names.add(node.func.attr)
+        elif isinstance(node.func, ast.Name):
+            call_names.add(node.func.id)
+    assert call_names.isdisjoint({
+        "add_api_route",
+        "available",
+        "prepare",
+        "ensure_ready",
+        "on_event",
+    })
+    used_names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            used_names.add(node.id)
+        elif isinstance(node, ast.Attribute):
+            used_names.add(node.attr)
+        elif isinstance(node, ast.ImportFrom):
+            used_names.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.Import):
+            used_names.update(alias.name.split(".")[-1] for alias in node.names)
+    assert used_names.isdisjoint({"BaseModel", "APIRouter"})
+    assert "create_app" in source
+    assert "app = create_app()" in source
+    assert "lifespan" in source
+    assert "log_startup" in source
+    assert "@app.exception_handler" in source
+    assert "include_router" in source
+    assert "app.state.ctx" in source
+    assert len(source.splitlines()) <= 60
+
+
+def test_main_exposes_ctx_seam_and_optional_ctx_parameter():
+    from corepy import main as mainmod
+
+    parameters = inspect.signature(mainmod.create_app).parameters
+    assert list(parameters) == ["ctx"]
+    assert parameters["ctx"].default is None
+    assert mainmod.ctx is mainmod.app.state.ctx
+
+
+@pytest.mark.parametrize("name", WEB_PACKAGE_FILES)
+def test_web_package_file_exists(name):
+    assert (CORE / "web" / name).is_file()
+
+
+def test_web_imports_only_allowed_modules():
+    offenders = []
+    for path in _py_files(CORE / "web"):
+        for name in _import_targets(path):
+            if _import_is_allowed(name, WEB_ALLOWED_IMPORTS):
+                continue
+            if path == CORE / "web" / "routes_static.py" and (
+                name == WEB_STATIC_STORE_IMPORT
+                or name.startswith(f"{WEB_STATIC_STORE_IMPORT}.")
+            ):
+                continue
+            offenders.append((_relative(path), name))
+    assert offenders == []
+
+
+def test_web_does_not_import_main():
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / "web")
+        for name in _import_targets(path)
+        if _is_module_or_child(name, "corepy.main")
+    ]
+    assert offenders == []
+
+
+@pytest.mark.parametrize("name", WEB_ROUTE_MODULES)
+def test_web_route_module_defines_build_router(name):
+    path = CORE / "web" / f"{name}.py"
+    assert "build_router" in _top_level_functions(path)
+
+
+def test_web_models_are_only_fourteen_request_schemas():
+    definitions = {}
+    for path in _py_files(CORE / "web"):
+        for node in ast.walk(_tree(path)):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            bases = [ast.unparse(base) for base in node.bases]
+            if any(base == "BaseModel" or base.endswith(".BaseModel") for base in bases):
+                definitions.setdefault(_relative(path), set()).add(node.name)
+    assert definitions == {"corepy/web/schemas.py": set(EXPECTED_REQUEST_MODELS)}
+
+
+def test_web_has_no_response_models():
+    offenders = []
+    for path in _py_files(CORE / "web"):
+        for node in ast.walk(_tree(path)):
+            is_response_model = (
+                isinstance(node, ast.Call)
+                and any(keyword.arg == "response_model" for keyword in node.keywords)
+            ) or (
+                isinstance(node, ast.Attribute) and node.attr == "response_model"
+            )
+            if is_response_model:
+                offenders.append(_relative(path))
+    assert offenders == []
+
+
+def test_web_has_no_overlay_launch_command():
+    offenders = []
+    for path in _py_files(CORE / "web"):
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Name) and node.id in {"Popen", "overlay_app"}:
+                offenders.append((_relative(path), node.id))
+            elif isinstance(node, ast.Attribute) and (
+                node.attr in {"Popen", "creationflags", "overlay_app"}
+                or _dotted(node) == "sys.executable"
+            ):
+                offenders.append((_relative(path), node.attr))
+            elif (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and ("--overlay" in node.value or "overlay_app" in node.value)
+            ):
+                offenders.append((_relative(path), node.value))
+    assert offenders == []
 
 
 def test_store_history_keeps_only_storage_operations():
@@ -682,11 +940,109 @@ def test_overlay_module_lives_only_in_app():
     assert (CORE / "app" / "overlay.py").is_file()
 
 
+@pytest.mark.parametrize("name", DESKTOP_MODULES)
+def test_desktop_package_contains_required_modules(name):
+    assert (DESKTOP / name).is_file()
+
+
+def test_desktop_wrappers_exist_and_native_window_removed():
+    for name in DESKTOP_WRAPPERS:
+        assert (CORE / name).is_file()
+    assert not (CORE / "native_window.py").exists()
+
+
+@pytest.mark.parametrize("name", DESKTOP_WRAPPERS)
+def test_desktop_wrapper_exports_main_and_stays_thin(name):
+    path = CORE / name
+    module = Path(name).stem
+    tree = _tree(path)
+    imported = _imported_names(path)
+    allowed_stdlib = ("multiprocessing", "sys")
+    offenders = []
+    for target in imported:
+        if target == f"corepy.desktop.{module}" or target.startswith(
+            f"corepy.desktop.{module}."
+        ):
+            continue
+        if target.split(".")[0] in allowed_stdlib:
+            continue
+        offenders.append(target)
+    assert offenders == []
+    assert any(
+        isinstance(node, ast.ImportFrom)
+        and node.level == 0
+        and node.module == f"corepy.desktop.{module}"
+        and any(alias.name == "main" for alias in node.names)
+        for node in ast.walk(tree)
+    )
+    assert not any(
+        isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+        for node in ast.walk(tree)
+    )
+    unexpected = []
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        if (
+            isinstance(node, ast.Expr)
+            and isinstance(node.value, ast.Constant)
+            and isinstance(node.value.value, str)
+        ):
+            continue
+        if isinstance(node, ast.If) and _is_main_guard(node.test):
+            continue
+        unexpected.append(type(node).__name__)
+    assert unexpected == []
+
+
+def test_desktop_modules_have_no_forbidden_top_level_imports():
+    paths = _py_files(DESKTOP)
+    assert paths
+    forbidden = ("corepy.app", "corepy.main", "fastapi", "corepy.web")
+    offenders = [
+        (_relative(path), name)
+        for path in paths
+        for name in _module_scope_imported_names(path)
+        if any(_is_module_or_child(name, bad) for bad in forbidden)
+    ]
+    assert offenders == []
+
+
+def test_overlay_command_is_the_only_overlay_process_builder():
+    overlay_path = DESKTOP / "overlay.py"
+    assert "overlay_command" in _top_level_functions(overlay_path)
+    overlay_literals = set(_literal_strings(_tree(overlay_path)))
+    assert "--overlay" in overlay_literals
+    assert "corepy.overlay_app" in overlay_literals
+
+    for path in (CORE / "app" / "overlay.py", DESKTOP / "hotkey_app.py"):
+        literals = set(_literal_strings(_tree(path)))
+        assert "--overlay" not in literals, _relative(path)
+        assert "corepy.overlay_app" not in literals, _relative(path)
+        imported = _imported_names(path)
+        assert any(
+            name == "corepy.desktop.overlay" or name.endswith(".overlay_command")
+            for name in imported
+        ), _relative(path)
+        assert any(
+            isinstance(node, ast.Call) and _call_name(node) == "overlay_command"
+            for node in ast.walk(_tree(path))
+        ), _relative(path)
+
+
 @pytest.mark.parametrize("name", ["overlay_app.py", "hotkey_app.py"])
 def test_desktop_launchers_import_overlay_from_app(name):
-    names = _imported_names(CORE / name)
+    names = _imported_names(DESKTOP / name)
     assert "corepy.app.overlay" in names
     assert "corepy.overlay" not in names
+
+
+def test_launcher_and_build_script_keep_corepy_main_app_entry():
+    launcher_source = (DESKTOP / "launcher.py").read_text(encoding="utf-8")
+    assert "from corepy.main import app" in launcher_source
+    build_script = (TOOLS / "build-exe.cmd").read_text(encoding="utf-8")
+    assert "--collect-submodules corepy" in build_script
+    assert "corepy\\launcher.py" in build_script
 
 
 @pytest.mark.parametrize("layer", LOWER_LAYERS)

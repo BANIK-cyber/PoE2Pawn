@@ -2,8 +2,8 @@
 
 Если WebView2 недоступен — вызывающий код откатывается на окно браузера.
 """
+import contextlib
 import os
-import sys
 import threading
 import time
 import urllib.request
@@ -45,6 +45,7 @@ def run(host="127.0.0.1", port=8788, title="PoE2Pawn"):
         return False
 
     import uvicorn
+
     from corepy.main import app
 
     def serve():
@@ -64,7 +65,5 @@ def run(host="127.0.0.1", port=8788, title="PoE2Pawn"):
     except Exception:  # noqa: BLE001
         return False
     finally:
-        try:
+        with contextlib.suppress(Exception):
             os.chdir(previous)
-        except Exception:  # noqa: BLE001
-            pass

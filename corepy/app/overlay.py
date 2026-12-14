@@ -1,9 +1,8 @@
 """Настройки оверлея и запуск его окна."""
-import json
 import os
 import subprocess
-import sys
 
+from ..desktop import overlay_command
 from ..store import config, paths
 
 DEFAULTS = {"overlayEnabled": True, "overlayLocked": True}
@@ -81,14 +80,8 @@ class OverlayService:
             "position": pos,
         }
         try:
-            arg = json.dumps(data, ensure_ascii=False)
-            if self._paths.FROZEN:
-                # В собранном .exe запускаем сами себя с флагом.
-                cmd = [sys.executable, "--overlay", arg]
-                cwd = self._paths.WRITABLE
-            else:
-                cmd = [sys.executable, "-m", "corepy.overlay_app", arg]
-                cwd = self._root
+            cmd = overlay_command(data, frozen=self._paths.FROZEN)
+            cwd = self._paths.WRITABLE if self._paths.FROZEN else self._root
             subprocess.Popen(cmd, cwd=cwd, creationflags=0x08000000)
         except Exception as e:  # noqa: BLE001  (любая ошибка запуска уходит в ответ)
             return {"ok": False, "error": str(e)}

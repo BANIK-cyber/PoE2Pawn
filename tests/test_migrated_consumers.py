@@ -6,10 +6,27 @@
 import ast
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from corepy.store import paths
+
+
+@pytest.fixture
+def launcher():
+    from corepy.desktop import launcher as module
+
+    return module
+
+
+@pytest.fixture
+def native_window():
+    from corepy.desktop import native_window as module
+
+    return module
 
 
 def test_measure_delegates_item_equip_and_calc_many_to_engine(monkeypatch):
@@ -239,7 +256,6 @@ def test_measure_sorts_mods_by_mode(monkeypatch, mode, expected_names):
 
 def test_load_gems_reads_gems_json_through_data_file(monkeypatch, tmp_path):
     from corepy.calc import dev as devmod
-    from corepy.store import paths
 
     gems_path = tmp_path / "gems.json"
     gems_path.write_text('{"Fireball": {"kind": "skill"}}', encoding="utf-8")
@@ -278,10 +294,9 @@ def test_calc_modules_import_no_engine_market_config_or_network(relative):
         assert not any(token in name for token in forbidden), f"{relative}: запрещённый импорт {name}"
 
 
-def test_launcher_appdata_reads_store_writable_path(monkeypatch, tmp_path):
-    from corepy import launcher
-    from corepy.store import paths
-
+def test_launcher_appdata_reads_store_writable_path(
+    monkeypatch, tmp_path, launcher
+):
     writable = tmp_path / "writable"
     writable.mkdir()
     monkeypatch.setattr(paths, "WRITABLE", str(writable))
@@ -289,10 +304,9 @@ def test_launcher_appdata_reads_store_writable_path(monkeypatch, tmp_path):
     assert launcher._appdata() == str(writable)
 
 
-def test_native_window_uses_store_paths_and_falls_back_without_webview(monkeypatch, tmp_path):
-    from corepy import native_window
-    from corepy.store import paths
-
+def test_native_window_uses_store_paths_and_falls_back_without_webview(
+    monkeypatch, tmp_path, native_window
+):
     writable = tmp_path / "writable"
     writable.mkdir()
     monkeypatch.setattr(paths, "WRITABLE", str(writable))
@@ -304,9 +318,190 @@ def test_native_window_uses_store_paths_and_falls_back_without_webview(monkeypat
     assert (writable / "tools").is_dir()
 
 
+@pytest.mark.parametrize(
+    ("argv", "env_value", "expected"),
+    [
+        (["launcher"], None, False),
+        (["launcher", "--native"], None, True),
+        (["launcher"], "1", True),
+        (["launcher"], "0", False),
+    ],
+    ids=["default", "flag", "env", "env-other"],
+)
+def test_launcher_native_preferred_uses_flag_or_env(
+    monkeypatch, argv, env_value, expected, launcher
+):
+    monkeypatch.setattr(sys, "argv", argv)
+    if env_value is None:
+        monkeypatch.delenv("PAWN_NATIVE", raising=False)
+    else:
+        monkeypatch.setenv("PAWN_NATIVE", env_value)
+
+    assert launcher._native_preferred() is expected
+
+
+@pytest.mark.parametrize(
+    ("frozen", "flag", "arg", "expected"),
+    [
+        (
+            False,
+            "--overlay",
+            None,
+            [sys.executable, "-m", "corepy.overlay_app"],
+        ),
+        (
+            False,
+            "--overlay",
+            '{"verdict":"yes"}',
+            [sys.executable, "-m", "corepy.overlay_app", '{"verdict":"yes"}'],
+        ),
+        (
+            False,
+            "--hotkey",
+            None,
+            [sys.executable, "-m", "corepy.hotkey_app"],
+        ),
+        (
+            False,
+            "--hotkey",
+            "ctrl+shift+d",
+            [sys.executable, "-m", "corepy.hotkey_app", "ctrl+shift+d"],
+        ),
+        (True, "--overlay", None, [sys.executable, "--overlay"]),
+        (
+            True,
+            "--overlay",
+            '{"verdict":"yes"}',
+            [sys.executable, "--overlay", '{"verdict":"yes"}'],
+        ),
+        (True, "--hotkey", None, [sys.executable, "--hotkey"]),
+        (
+            True,
+            "--hotkey",
+            "ctrl+shift+d",
+            [sys.executable, "--hotkey", "ctrl+shift+d"],
+        ),
+    ],
+    ids=[
+        "source-overlay",
+        "source-overlay-arg",
+        "source-hotkey",
+        "source-hotkey-arg",
+        "frozen-overlay",
+        "frozen-overlay-arg",
+        "frozen-hotkey",
+        "frozen-hotkey-arg",
+    ],
+)
+def test_launcher_spawn_self_builds_process_command(
+    monkeypatch, frozen, flag, arg, expected, launcher
+):
+    launched = []
+    monkeypatch.setattr(
+        subprocess,
+        "Popen",
+        lambda cmd, **kwargs: launched.append((cmd, kwargs)),
+    )
+    if frozen:
+        monkeypatch.setattr(sys, "frozen", True, raising=False)
+    else:
+        monkeypatch.delattr(sys, "frozen", raising=False)
+
+    launcher._spawn_self(flag, arg)
+
+    assert launched == [(expected, {"creationflags": 0x08000000})]
+
+
+def test_launcher_main_overlay_flag_runs_desktop_overlay_app(monkeypatch, launcher):
+    from corepy.desktop import overlay_app
+
+    calls = []
+
+    def fake_main():
+        calls.append(list(sys.argv))
+
+    monkeypatch.setattr(overlay_app, "main", fake_main)
+    monkeypatch.setattr(
+        sys, "argv", ["launcher", "--overlay", '{"verdict": "yes"}']
+    )
+
+    assert launcher.main() == 0
+    assert calls == [["overlay_app", '{"verdict": "yes"}']]
+
+
+@pytest.mark.parametrize(
+    ("args", "expected"),
+    [
+        (["--hotkey"], "ctrl+shift+d"),
+        (["--hotkey", "ctrl+shift+o"], "ctrl+shift+o"),
+    ],
+    ids=["default-key", "explicit-key"],
+)
+def test_launcher_main_hotkey_flag_runs_desktop_hotkey_app(
+    monkeypatch, args, expected, launcher
+):
+    from corepy.desktop import hotkey_app
+
+    calls = []
+
+    def fake_main():
+        calls.append(list(sys.argv))
+        return 0
+
+    monkeypatch.setattr(hotkey_app, "main", fake_main)
+    monkeypatch.setattr(sys, "argv", ["launcher", *args])
+
+    assert launcher.main() == 0
+    assert calls == [["hotkey_app", expected]]
+
+
+def test_launcher_native_window_returns_false_without_webview(
+    monkeypatch, tmp_path, launcher
+):
+    writable = tmp_path / "writable"
+    writable.mkdir()
+    monkeypatch.setattr(paths, "WRITABLE", str(writable))
+    monkeypatch.setattr(sys, "argv", ["launcher", "--native"])
+    monkeypatch.delenv("PAWN_NATIVE", raising=False)
+    monkeypatch.setattr(launcher, "_alive", lambda: True)
+    monkeypatch.setitem(sys.modules, "webview", None)
+    previous = os.getcwd()
+
+    assert launcher._native_window() is False
+    assert os.getcwd() == previous
+    assert (writable / "tools").is_dir()
+
+
+def test_launcher_run_server_uses_lazy_main_app(monkeypatch, launcher):
+    import uvicorn
+
+    import corepy.main as mainmod
+
+    fake_app = object()
+    calls = []
+    monkeypatch.setattr(mainmod, "app", fake_app)
+    monkeypatch.setattr(
+        uvicorn,
+        "run",
+        lambda *args, **kwargs: calls.append((args, kwargs)),
+    )
+
+    launcher.run_server()
+
+    assert calls == [
+        (
+            (fake_app,),
+            {
+                "host": "127.0.0.1",
+                "port": launcher.PORT,
+                "log_level": "warning",
+            },
+        )
+    ]
+
+
 def test_overlay_save_position_writes_through_config_store(monkeypatch, tmp_path):
     from corepy.app import overlay
-    from corepy.store import paths
 
     bundle = tmp_path / "bundle"
     writable = tmp_path / "writable"

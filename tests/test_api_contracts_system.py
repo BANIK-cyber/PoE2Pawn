@@ -23,6 +23,8 @@ from corepy.store import applog, paths
 from corepy.store import config as settingsmod
 from corepy.store import datasets as datasetsmod
 
+ROOT = Path(__file__).resolve().parents[1]
+
 # Служебные маршруты FastAPI не входят в реестр проекта.
 SERVICE_ROUTES = {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
 
@@ -69,10 +71,29 @@ EXPECTED_ROUTES = {
 }
 
 
+def _iter_routes(routes):
+    """Разворачивает вложенные роутеры, в том числе ``_IncludedRouter`` FastAPI."""
+    for route in routes:
+        nested = getattr(route, "routes", None)
+        if nested is not None and not getattr(route, "methods", None):
+            yield from _iter_routes(nested)
+            continue
+        original_router = getattr(route, "original_router", None)
+        if original_router is not None:
+            yield from _iter_routes(getattr(original_router, "routes", ()))
+            continue
+        effective_candidates = getattr(route, "effective_candidates", None)
+        if callable(effective_candidates):
+            for candidate in effective_candidates():
+                yield candidate.original_route
+            continue
+        yield route
+
+
 def _project_routes():
     """Собирает пары «метод + путь» маршрутов проекта без служебных FastAPI."""
     routes = set()
-    for route in app.routes:
+    for route in _iter_routes(app.routes):
         path = getattr(route, "path", None)
         if path is None or path in SERVICE_ROUTES:
             continue
@@ -625,7 +646,7 @@ def test_overlay_post_starts_process_with_payload(client, monkeypatch):
     assert sent["reasons"] == payload["reasons"]
     assert sent["seconds"] == 12
     assert sent["position"] == {}
-    assert kwargs["cwd"] == mainmod.ROOT
+    assert kwargs["cwd"] == str(ROOT)
     assert kwargs["creationflags"] == 0x08000000
 
 

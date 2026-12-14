@@ -12,7 +12,6 @@ from pathlib import Path
 
 import pytest
 
-from corepy import hotkey_app
 from corepy.app import overlay
 from corepy.store import config, paths
 
@@ -36,6 +35,13 @@ def roots(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "BUNDLE", str(bundle))
     monkeypatch.setattr(paths, "WRITABLE", str(writable))
     return bundle, writable
+
+
+@pytest.fixture
+def hotkey_app():
+    from corepy.desktop import hotkey_app as module
+
+    return module
 
 
 def _write_config(writable, data):
@@ -380,7 +386,9 @@ def test_launch_returns_error_when_process_start_fails(roots, monkeypatch):
     }
 
 
-def test_hotkey_toggles_enable_and_lock_through_app_overlay(roots, monkeypatch):
+def test_hotkey_toggles_enable_and_lock_through_app_overlay(
+    roots, monkeypatch, hotkey_app
+):
     _bundle, _writable = roots
     shown = []
     monkeypatch.setattr(hotkey_app, "show_overlay", shown.append)
@@ -414,10 +422,72 @@ def test_hotkey_toggles_enable_and_lock_through_app_overlay(roots, monkeypatch):
     }
 
 
+@pytest.mark.parametrize(
+    ("frozen", "expected_prefix"),
+    [
+        (False, [sys.executable, "-m", "corepy.overlay_app"]),
+        (True, [sys.executable, "--overlay"]),
+    ],
+    ids=["source", "frozen"],
+)
+def test_hotkey_show_overlay_uses_runtime_command(
+    roots, monkeypatch, frozen, expected_prefix, hotkey_app
+):
+    _bundle, _writable = roots
+    monkeypatch.setattr(paths, "FROZEN", frozen)
+    launched = []
+    monkeypatch.setattr(subprocess, "Popen", _record_popen(launched))
+
+    hotkey_app.show_overlay(dict(PAYLOAD))
+
+    assert len(launched) == 1
+    cmd, kwargs = launched[0]
+    assert cmd[: len(expected_prefix)] == expected_prefix
+    assert json.loads(cmd[-1]) == PAYLOAD
+    assert "Кольцо" in cmd[-1]
+    assert kwargs == {"creationflags": 0x08000000}
+
+
+def test_hotkey_show_overlay_suppresses_process_start_errors(
+    roots, monkeypatch, hotkey_app
+):
+    _bundle, _writable = roots
+    monkeypatch.setattr(paths, "FROZEN", False)
+
+    def fail_popen(*_args, **_kwargs):
+        raise OSError("не удалось запустить процесс")
+
+    monkeypatch.setattr(subprocess, "Popen", fail_popen)
+
+    hotkey_app.show_overlay(dict(PAYLOAD))
+
+
+@pytest.mark.parametrize("frozen", [False, True], ids=["source", "frozen"])
+def test_api_overlay_and_hotkey_build_same_command_without_coordinates(
+    roots, monkeypatch, frozen, hotkey_app
+):
+    _bundle, _writable = roots
+    monkeypatch.setattr(paths, "FROZEN", frozen)
+    payload = {**PAYLOAD, "position": {}}
+    launched = []
+    monkeypatch.setattr(subprocess, "Popen", _record_popen(launched))
+
+    result = overlay.OverlayService().launch(dict(payload))
+    hotkey_app.show_overlay(dict(payload))
+
+    assert result == {"ok": True}
+    assert len(launched) == 2
+    api_cmd, api_kwargs = launched[0]
+    hotkey_cmd, hotkey_kwargs = launched[1]
+    assert api_cmd == hotkey_cmd
+    assert api_kwargs["creationflags"] == 0x08000000
+    assert hotkey_kwargs["creationflags"] == 0x08000000
+
+
 def test_overlay_app_main_reads_state_from_app_overlay_without_window(
     roots, monkeypatch
 ):
-    from corepy import overlay_app
+    from corepy.desktop import overlay_app
 
     _bundle, _writable = roots
     overlay.set_enabled(False)
@@ -456,13 +526,13 @@ def _imported_names(path):
     return names
 
 
-def test_overlay_state_lives_in_app_and_wrappers_import_it():
+def test_overlay_state_lives_in_app_and_desktop_launchers_import_it():
     assert not (ROOT / "corepy" / "overlay.py").exists()
 
-    for name in ("overlay_app.py", "hotkey_app.py"):
-        imported = _imported_names(ROOT / "corepy" / name)
-        assert "corepy.app.overlay" in imported, name
+    for relative in ("desktop/overlay_app.py", "desktop/hotkey_app.py"):
+        imported = _imported_names(ROOT / "corepy" / relative)
+        assert "corepy.app.overlay" in imported, relative
         assert not any(
             entry == "corepy.overlay" or entry.startswith("corepy.overlay.")
             for entry in imported
-        ), name
+        ), relative
