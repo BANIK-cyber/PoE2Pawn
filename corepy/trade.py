@@ -57,12 +57,29 @@ def stats_map():
     return _stats
 
 
+def _norm(text):
+    """Нормализация формулировки: «+#% total …» и «#% total …» — одно и то же."""
+    return (str(text or "").strip().lstrip("+").replace("  ", " ").lower())
+
+
+def stat_id(text):
+    """Ищет id стата в справочнике: сначала точно, потом по нормализованному виду."""
+    smap = stats_map()
+    if text in smap:
+        return smap[text]
+    target = _norm(text)
+    for key, value in smap.items():
+        if _norm(key) == target:
+            return value
+    return None
+
+
 def build_query(row, status="any"):
     """row = {cat, stats:[{text,min}]} → JSON-строка запроса трейда."""
     smap = stats_map()
     filters = []
     for s in row.get("stats") or []:
-        sid = smap.get(s.get("text"))
+        sid = stat_id(s.get("text"))
         if not sid:
             continue
         filters.append({"id": sid, "value": {"min": int(s.get("min") or 0)}, "disabled": False})
