@@ -1,5 +1,5 @@
 """Порт Core.ps1: загрузка билда PoB и сравнение предмета с надетым."""
-import os
+import contextlib
 import re
 import xml.etree.ElementTree as ET
 
@@ -19,11 +19,12 @@ def _findall(root, path):
     parts = path.split("/")
     nodes = [root]
     for part in parts:
-        nxt = []
-        for n in nodes:
-            for ch in list(n):
-                if _local_name(ch) == part:
-                    nxt.append(ch)
+        nxt = [
+            ch
+            for n in nodes
+            for ch in list(n)
+            if _local_name(ch) == part
+        ]
         nodes = nxt
         if not nodes:
             return []
@@ -31,11 +32,7 @@ def _findall(root, path):
 
 
 def _iter_all(root, name):
-    out = []
-    for el in root.iter():
-        if _local_name(el) == name:
-            out.append(el)
-    return out
+    return [el for el in root.iter() if _local_name(el) == name]
 
 
 SLOT_CANDIDATES = {
@@ -47,7 +44,7 @@ SLOT_CANDIDATES = {
 }
 
 
-def load_build(xml_path: str, db=None):
+def load_build(xml_path: str, db=None):  # noqa: C901  (перенесённая загрузка билда: поведение не меняем)
     db = db or parser.load_db()
     tree = ET.parse(xml_path)
     root = tree.getroot()
@@ -64,10 +61,8 @@ def load_build(xml_path: str, db=None):
     for ps in _iter_all(root, "PlayerStat"):
         key = ps.get("stat")
         if key and key not in stats:
-            try:
+            with contextlib.suppress(TypeError, ValueError):
                 stats[key] = float(ps.get("value"))
-            except (TypeError, ValueError):
-                pass
 
     item_texts = {}
     for it in _iter_all(root, "Item"):
@@ -100,7 +95,7 @@ def load_build(xml_path: str, db=None):
     for it in _iter_all(root, "Item"):
         text = "".join(it.itertext())
         if re.search(r"Trigger [^\r\n]* on (Critical Hit|Hit|Kill|Block)", text):
-            lines = [l.strip() for l in re.split(r"\r?\n", text) if l and l.strip()]
+            lines = [line.strip() for line in re.split(r"\r?\n", text) if line and line.strip()]
             trigger_sources.append(lines[1] if len(lines) > 1 else "предмет")
 
     cast_on_crit = False
@@ -164,10 +159,10 @@ def _stat(stats, key):
 
 def _ps_int(x):
     """PowerShell [int] округляет к ближайшему (banker rounding), а не отбрасывает."""
-    return int(round(float(x)))
+    return round(float(x))
 
 
-def compare_item(build, candidate):
+def compare_item(build, candidate):  # noqa: C901  (перенесённое сравнение предмета: поведение не меняем)
     st = build["stats"]
     life = _stat(st, "Life")
     es = _stat(st, "EnergyShield")
@@ -179,10 +174,7 @@ def compare_item(build, candidate):
     # тот же порядок, что в PowerShell-ядре: по имени слота
     ordered_slots = [build["slots"][k] for k in sorted(build["slots"].keys())]
     es_sum = sum(float(p["stats"]["es"]) for p in ordered_slots)
-    arm_sum = sum(float(p["stats"]["armour"]) for p in ordered_slots)
     k_es = (es / es_sum) if es_sum > 0 else 1.0
-    arm_total = _stat(st, "Armour")
-    k_arm = (arm_total / arm_sum) if arm_sum > 0 else 1.0
 
     cands = slot_candidates(candidate["slot"]) or [""]
     best = None

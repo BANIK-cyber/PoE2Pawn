@@ -22,7 +22,7 @@ def ele_multiplier(res):
     return (100 - res) / 25.0
 
 
-def build_advice(build):
+def build_advice(build):  # noqa: C901  (перенесённая диагностика: поведение и формулы не меняем)
     st = build["stats"]
     life = _num(st, "Life")
     es = _num(st, "EnergyShield")
@@ -145,10 +145,14 @@ CAT_MAP = {"Ring 1": "accessory.ring", "Ring 2": "accessory.ring",
            "Amulet": "accessory.amulet", "Belt": "accessory.belt"}
 
 
-def purchase_plan(advice, build):
+def purchase_plan(advice, build):  # noqa: C901  (перенесённый план закупки: поведение и формулы не меняем)
     plan = []
-    fire = float(advice["fire"]); cold = float(advice["cold"]); light = float(advice["light"])
-    gap_fire = max(0.0, 75 - fire); gap_cold = max(0.0, 75 - cold); gap_light = max(0.0, 75 - light)
+    fire = float(advice["fire"])
+    cold = float(advice["cold"])
+    light = float(advice["light"])
+    gap_fire = max(0.0, 75 - fire)
+    gap_cold = max(0.0, 75 - cold)
+    gap_light = max(0.0, 75 - light)
 
     needed = []
     if gap_fire > 0: needed.append(f"огонь {ps_int(gap_fire)}%")

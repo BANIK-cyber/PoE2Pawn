@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from corepy import advice, combat, compare, doctor, economy, parser, psfmt, whatif
-from corepy import build as buildmod
+from corepy import compare, doctor, economy, whatif
+from corepy.calc import advice, combat, parser, psfmt
+from corepy.calc import build as buildmod
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures" / "golden"
 SNAPSHOTS = GOLDEN / "snapshots"

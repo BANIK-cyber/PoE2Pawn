@@ -1,6 +1,6 @@
 """Сравнение двух предметов: что даёт каждый, разница, вердикт и совет."""
-from . import build as buildmod
-from . import parser as itemparser
+from .calc import build as buildmod
+from .calc import parser as itemparser
 from .engine import pob as pobmod
 
 STAT_LABELS = [

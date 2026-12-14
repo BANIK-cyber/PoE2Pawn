@@ -198,7 +198,7 @@ def _hermetic_network(monkeypatch):
 
 
 def _reset_caches():
-    parser = sys.modules.get("corepy.parser")
+    parser = sys.modules.get("corepy.calc.parser")
     if parser is not None:
         parser._db_cache = None
     dev = sys.modules.get("corepy.dev")

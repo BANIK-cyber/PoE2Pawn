@@ -1,14 +1,13 @@
 """Порт ItemParser.ps1 на Python (для сверки с эталонным PowerShell-ядром)."""
 import json
-import os
 import re
 
-from .store import paths
+from ..store import paths
 
 _db_cache = None
 
 
-def load_db(path: str = None) -> dict:
+def load_db(path: str | None = None) -> dict:
     global _db_cache
     if _db_cache is None:
         path = path or paths.data_file("bases.json")
@@ -59,7 +58,7 @@ def find_base_name(name, db=None):
     db = db or load_db()
     best, best_len = None, 0
     low = name.lower()
-    for n in db.keys():
+    for n in db:
         if len(n) > best_len and n.lower() in low:
             best, best_len = n, len(n)
     return best
@@ -77,28 +76,28 @@ def guess_slot(base_name: str, text: str) -> str:
 NUM = r"([+\-]?\d+(?:\.\d+)?)"
 
 STAT_RULES = [
-    ("life", r"%s\s*to\s*maximum\s+Life" % NUM),
-    ("es", r"%s\s*to\s*maximum\s+Energy\s+Shield" % NUM),
-    ("mana", r"%s\s*to\s*maximum\s+Mana" % NUM),
-    ("spirit", r"%s\s*to\s+Spirit" % NUM),
-    ("fire", r"%s%%\s*to\s*Fire\s+Resistance" % NUM),
-    ("cold", r"%s%%\s*to\s*Cold\s+Resistance" % NUM),
-    ("light", r"%s%%\s*to\s*Lightning\s+Resistance" % NUM),
-    ("chaos", r"%s%%\s*to\s*Chaos\s+Resistance" % NUM),
-    ("allEle", r"%s%%\s*to\s*all\s+(?:Elemental\s+)?Resistances" % NUM),
-    ("str", r"%s\s*to\s*Strength" % NUM),
-    ("dex", r"%s\s*to\s*Dexterity" % NUM),
-    ("int", r"%s\s*to\s*Intelligence" % NUM),
-    ("lifePct", r"%s%%\s*increased\s+(?:maximum\s+)?Life" % NUM),
-    ("esPct", r"%s%%\s*increased\s+(?:maximum\s+)?Energy\s+Shield" % NUM),
-    ("strPct", r"%s%%\s*increased\s+Strength" % NUM),
-    ("dexPct", r"%s%%\s*increased\s+Dexterity" % NUM),
-    ("intPct", r"%s%%\s*increased\s+Intelligence" % NUM),
-    ("spiritPct", r"%s%%\s*increased\s+Spirit" % NUM),
-    ("armourPct", r"%s%%\s*increased\s+Armour" % NUM),
-    ("evasionPct", r"%s%%\s*increased\s+Evasion" % NUM),
-    ("evasion", r"%s\s*to\s*Evasion\s+Rating" % NUM),
-    ("armour", r"%s\s*to\s*Armour" % NUM),
+    ("life", rf"{NUM}\s*to\s*maximum\s+Life"),
+    ("es", rf"{NUM}\s*to\s*maximum\s+Energy\s+Shield"),
+    ("mana", rf"{NUM}\s*to\s*maximum\s+Mana"),
+    ("spirit", rf"{NUM}\s*to\s+Spirit"),
+    ("fire", rf"{NUM}%\s*to\s*Fire\s+Resistance"),
+    ("cold", rf"{NUM}%\s*to\s*Cold\s+Resistance"),
+    ("light", rf"{NUM}%\s*to\s*Lightning\s+Resistance"),
+    ("chaos", rf"{NUM}%\s*to\s*Chaos\s+Resistance"),
+    ("allEle", rf"{NUM}%\s*to\s*all\s+(?:Elemental\s+)?Resistances"),
+    ("str", rf"{NUM}\s*to\s*Strength"),
+    ("dex", rf"{NUM}\s*to\s*Dexterity"),
+    ("int", rf"{NUM}\s*to\s*Intelligence"),
+    ("lifePct", rf"{NUM}%\s*increased\s+(?:maximum\s+)?Life"),
+    ("esPct", rf"{NUM}%\s*increased\s+(?:maximum\s+)?Energy\s+Shield"),
+    ("strPct", rf"{NUM}%\s*increased\s+Strength"),
+    ("dexPct", rf"{NUM}%\s*increased\s+Dexterity"),
+    ("intPct", rf"{NUM}%\s*increased\s+Intelligence"),
+    ("spiritPct", rf"{NUM}%\s*increased\s+Spirit"),
+    ("armourPct", rf"{NUM}%\s*increased\s+Armour"),
+    ("evasionPct", rf"{NUM}%\s*increased\s+Evasion"),
+    ("evasion", rf"{NUM}\s*to\s*Evasion\s+Rating"),
+    ("armour", rf"{NUM}\s*to\s*Armour"),
 ]
 
 
@@ -116,16 +115,16 @@ def is_russian_item(text: str) -> bool:
     return "Уровень предмета" in text
 
 
-def parse_item(text: str, db=None):
+def parse_item(text: str, db=None):  # noqa: C901  (перенесённый разбор предмета: поведение не меняем)
     if not text:
         return None
     db = db or load_db()
     raw = text.replace("\r", "")
-    lines = [l.strip() for l in raw.split("\n")]
+    lines = [line.strip() for line in raw.split("\n")]
 
     first = None
-    for i, l in enumerate(lines):
-        m = re.match(r"^Rarity:\s*(\w+)", l)
+    for i, line in enumerate(lines):
+        m = re.match(r"^Rarity:\s*(\w+)", line)
         if m:
             first = i
             rarity = m.group(1)
@@ -135,12 +134,12 @@ def parse_item(text: str, db=None):
 
     header = []
     for i in range(first + 1, len(lines)):
-        l = lines[i]
-        if not l:
+        line = lines[i]
+        if not line:
             continue
-        if re.match(r"^-+$", l):
+        if re.match(r"^-+$", line):
             break
-        header.append(l)
+        header.append(line)
         if len(header) >= 3:
             break
 
@@ -171,44 +170,51 @@ def parse_item(text: str, db=None):
     props = {}
     item_level = 0
     quality = 0
-    in_mods = False
 
     for line in lines:
-        l = line.strip()
-        if not l:
+        text_line = line.strip()
+        if not text_line:
             continue
-        if re.match(r"^-+$", l):
-            in_mods = True
-            continue
-
-        m = re.match(r"^Item Level:\s*(\d+)", l)
-        if m:
-            item_level = int(m.group(1)); continue
-        m = re.match(r"^Quality:\s*\+?(\d+)", l)
-        if m:
-            quality = int(m.group(1)); continue
-        m = re.match(r"^Armour:\s*(\d+)", l)
-        if m:
-            props["armour"] = int(m.group(1)); continue
-        m = re.match(r"^Evasion Rating:\s*(\d+)", l)
-        if m:
-            props["evasion"] = int(m.group(1)); continue
-        m = re.match(r"^Energy Shield:\s*(\d+)", l)
-        if m:
-            props["es"] = int(m.group(1)); continue
-        m = re.match(r"^Spirit:\s*(\d+)", l)
-        if m:
-            props["spirit"] = int(m.group(1)); continue
-        m = re.match(r"^Mana:\s*(\d+)", l)
-        if m:
-            props["mana"] = int(m.group(1)); continue
-        if re.match(r"^(Sockets|Requirements|Level|Str|Dex|Int|Unique ID):", l):
-            continue
-        if re.match(r"^(Corrupted)$", l):
+        if re.match(r"^-+$", text_line):
             continue
 
-        if re.match(r"^[+\-]?\d", l) or re.search(r"increased|reduced|Adds|Grants|Regenerate|Leech|Chance|Recover|Convert", l):
-            mods.append(l)
+        m = re.match(r"^Item Level:\s*(\d+)", text_line)
+        if m:
+            item_level = int(m.group(1))
+            continue
+        m = re.match(r"^Quality:\s*\+?(\d+)", text_line)
+        if m:
+            quality = int(m.group(1))
+            continue
+        m = re.match(r"^Armour:\s*(\d+)", text_line)
+        if m:
+            props["armour"] = int(m.group(1))
+            continue
+        m = re.match(r"^Evasion Rating:\s*(\d+)", text_line)
+        if m:
+            props["evasion"] = int(m.group(1))
+            continue
+        m = re.match(r"^Energy Shield:\s*(\d+)", text_line)
+        if m:
+            props["es"] = int(m.group(1))
+            continue
+        m = re.match(r"^Spirit:\s*(\d+)", text_line)
+        if m:
+            props["spirit"] = int(m.group(1))
+            continue
+        m = re.match(r"^Mana:\s*(\d+)", text_line)
+        if m:
+            props["mana"] = int(m.group(1))
+            continue
+        if re.match(r"^(Sockets|Requirements|Level|Str|Dex|Int|Unique ID):", text_line):
+            continue
+        if re.match(r"^(Corrupted)$", text_line):
+            continue
+
+        if re.match(r"^[+\-]?\d", text_line) or re.search(
+            r"increased|reduced|Adds|Grants|Regenerate|Leech|Chance|Recover|Convert", text_line
+        ):
+            mods.append(text_line)
 
     for m in mods:
         for key, pat in STAT_RULES:

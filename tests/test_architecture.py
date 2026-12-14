@@ -160,7 +160,7 @@ def test_rebuild_sources_have_no_subprocess_or_hardcoded_pob():
     import corepy.main as mainmod
 
     sources = {
-        "corepy/baserebuild.py": (CORE / "baserebuild.py").read_text(encoding="utf-8"),
+        "corepy/calc/baserebuild.py": (CORE / "calc" / "baserebuild.py").read_text(encoding="utf-8"),
         "corepy/main.py:post_rebuild": inspect.getsource(mainmod.post_rebuild),
     }
     tokens = ("subprocess", "gen-gems", "POB_DIR", "PathOfBuilding", "rebuild_all")
@@ -170,7 +170,7 @@ def test_rebuild_sources_have_no_subprocess_or_hardcoded_pob():
 
 
 def test_baserebuild_imports_only_stdlib_without_subprocess():
-    names = _imported_names(CORE / "baserebuild.py")
+    names = _imported_names(CORE / "calc" / "baserebuild.py")
     roots = {name.split(".")[0] for name in names}
     assert roots <= set(sys.stdlib_module_names)
     assert "subprocess" not in roots

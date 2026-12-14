@@ -2,7 +2,6 @@
 import os
 import re
 
-
 SLOT_MAP = {
     "amulet": "Amulet", "talisman": "Amulet",
     "belt": "Belt", "ring": "Ring",

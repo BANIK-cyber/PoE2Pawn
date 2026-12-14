@@ -1,6 +1,4 @@
 """Порт Combat.ps1: «почему умираю» и «почему нет урона»."""
-import re
-
 from .psfmt import ps_int, ps_num
 
 
@@ -15,7 +13,7 @@ def _delta(before, after, fmt0="{0}"):
     a = float(after)
     pct = ((a - b) / b * 100) if b > 0 else 0
     sign = "+" if pct >= 0 else "-"
-    return "{0} → {1} ({2}{3}%)".format(fmt0.format(ps_num(b)), fmt0.format(ps_num(a)), sign, ps_int(abs(pct)))
+    return f"{fmt0.format(ps_num(b))} → {fmt0.format(ps_num(a))} ({sign}{ps_int(abs(pct))}%)"
 
 
 def _fmt_k(v):
@@ -25,7 +23,7 @@ def _fmt_k(v):
     return ps_num(v)
 
 
-def build_analysis(build, pob, after=None, cfg=None):
+def build_analysis(build, pob, after=None, cfg=None):  # noqa: C901  (перенесённый разбор боя: поведение не меняем)
     survival = []
     damage = []
 
@@ -39,10 +37,7 @@ def build_analysis(build, pob, after=None, cfg=None):
         ]
         worst = min(hits, key=lambda h: h[1])
         if worst[1] > 0:
-            if worst[2] and worst[2] > 0:
-                val = _delta(worst[1], worst[2])
-            else:
-                val = ps_num(worst[1])
+            val = _delta(worst[1], worst[2]) if worst[2] and worst[2] > 0 else ps_num(worst[1])
             sev = "high" if worst[1] < 2000 else ("mid" if worst[1] < 3500 else "ok")
             survival.append(_row("Самый слабый удар", f"{val} · {worst[0]}",
                                  "Удар такого типа убивает быстрее всего. Это реальная планка, а не EHP.", sev))
@@ -80,10 +75,7 @@ def build_analysis(build, pob, after=None, cfg=None):
             survival.append(_row("Нет блока и подавления", "0% / 0%",
                                  "Каждый удар проходит целиком. Уклонение и щит тут не заменяют блок.", "mid"))
         else:
-            if after:
-                bv = _delta(block, float(after["block"]), "{0}%")
-            else:
-                bv = f"{ps_num(block)}%"
+            bv = _delta(block, float(after["block"]), "{0}%") if after else f"{ps_num(block)}%"
             survival.append(_row("Блок и подавление", f"{bv} / {ps_num(supp)}%",
                                  "Часть ударов гасится до расчёта урона.", "ok"))
 
@@ -94,10 +86,7 @@ def build_analysis(build, pob, after=None, cfg=None):
             survival.append(_row("Нет восстановления", "реген 0 / лич 0",
                                  "После удара жизнь и щит не возвращаются. Любая затяжная драка — смерть.", "high"))
         else:
-            if after:
-                rv = _delta(regen, regen_a, "{0}/с")
-            else:
-                rv = f"{ps_num(regen, 1)}/с"
+            rv = _delta(regen, regen_a, "{0}/с") if after else f"{ps_num(regen, 1)}/с"
             if leech > 0:
                 rv += f" · лич {ps_num(leech)}"
             survival.append(_row("Восстановление", rv,
@@ -196,8 +185,6 @@ def build_analysis(build, pob, after=None, cfg=None):
             for g in groups:
                 label = str(g[0])
                 gdps = float(g[1])
-                ghit = float(g[2])
-                gcd = float(g[4]) if len(g) >= 5 else 0.0
                 if skill and skill in label:
                     if best_match is None or gdps > float(best_match[1]):
                         best_match = g

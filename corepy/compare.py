@@ -1,5 +1,5 @@
 """Порт Compare.ps1: сравнение билда с эталоном."""
-from .psfmt import ps_num
+from .calc.psfmt import ps_num
 
 RU_SLOT = {
     "Helmet": "шлем", "Body Armour": "тело", "Gloves": "перчатки", "Boots": "ботинки",

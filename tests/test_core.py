@@ -7,7 +7,9 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from corepy import parser, build as buildmod, advice as advicemod, psfmt  # noqa: E402
+from corepy.calc import advice as advicemod
+from corepy.calc import build as buildmod
+from corepy.calc import parser, psfmt  # noqa: E402
 
 RING = """Rarity: RARE
 Test Ring

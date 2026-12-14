@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from corepy.calc import applied as calc_applied
 from corepy.store import applied, applog, config, history, paths
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "golden_formats"
@@ -176,8 +177,8 @@ def test_applied_remove_all_slots(writable):
 
 
 def test_applied_effective_xml_without_items_returns_xml_as_is(writable):
-    """Без виртуальных предметов XML возвращается как есть, equip не вызывается."""
-    applied.save([])
+    """Без переданных предметов XML возвращается как есть, equip не вызывается."""
+    applied.save([{"slot": "Store Only", "item": "stored", "name": "Stored"}])
     assert (writable / "data" / "applied.json").exists()
     equip_calls = []
 
@@ -187,22 +188,21 @@ def test_applied_effective_xml_without_items_returns_xml_as_is(writable):
 
     xml = "<PathOfBuilding2/>"
 
-    assert applied.effective_xml(xml, equip) == xml
+    assert calc_applied.effective_xml(xml, [], equip) == xml
     assert equip_calls == []
 
 
 def test_applied_effective_xml_applies_equip_to_slots_and_skips_failures(writable):
-    """effective_xml применяет переданный equip к слотам и пропускает ошибки слота."""
-    applied.save(
-        [
-            {"slot": "Ring 1", "item": "item-1", "name": "Ring"},
-            {"slot": "", "item": "item-2", "name": "empty-slot"},
-            {"slot": "Helmet", "item": "item-3", "name": "Helm"},
-            {"slot": "Boots", "item": "item-4", "name": "Boots"},
-            {"slot": "Gloves", "item": "", "name": "empty-item"},
-        ]
-    )
+    """effective_xml применяет переданный equip к явным items и пропускает ошибки слота."""
+    applied.save([{"slot": "Store Only", "item": "stored", "name": "Stored"}])
     assert (writable / "data" / "applied.json").exists()
+    items = [
+        {"slot": "Ring 1", "item": "item-1", "name": "Ring"},
+        {"slot": "", "item": "item-2", "name": "empty-slot"},
+        {"slot": "Helmet", "item": "item-3", "name": "Helm"},
+        {"slot": "Boots", "item": "item-4", "name": "Boots"},
+        {"slot": "Gloves", "item": "", "name": "empty-item"},
+    ]
     equip_calls = []
 
     def equip(xml, item, slot):
@@ -211,7 +211,7 @@ def test_applied_effective_xml_applies_equip_to_slots_and_skips_failures(writabl
             raise RuntimeError("слот не найден")
         return f"{xml}|{slot}:{item}"
 
-    result = applied.effective_xml("<base>", equip)
+    result = calc_applied.effective_xml("<base>", items, equip)
 
     assert result == "<base>|Ring 1:item-1|Helmet:item-3"
     assert equip_calls == [
@@ -219,6 +219,135 @@ def test_applied_effective_xml_applies_equip_to_slots_and_skips_failures(writabl
         ("<base>|Ring 1:item-1", "item-3", "Helmet"),
         ("<base>|Ring 1:item-1|Helmet:item-3", "item-4", "Boots"),
     ]
+
+
+def test_calc_applied_effective_xml_skips_entries_without_slot_or_item():
+    """Записи без slot или item пропускаются, не доходя до equip."""
+    items = [
+        {"name": "без ключей"},
+        {"slot": None, "item": "item-1", "name": "пустой слот"},
+        {"slot": "Helmet", "item": None, "name": "пустой предмет"},
+        {"slot": "Ring 1", "item": "item-2", "name": "Ring"},
+    ]
+    equip_calls = []
+
+    def equip(xml, item, slot):
+        equip_calls.append((xml, item, slot))
+        return f"{xml}|{slot}:{item}"
+
+    result = calc_applied.effective_xml("<base>", items, equip)
+
+    assert result == "<base>|Ring 1:item-2"
+    assert equip_calls == [("<base>", "item-2", "Ring 1")]
+
+
+def test_calc_applied_stats_from_pob_returns_all_fields():
+    calc = {
+        "life": 100,
+        "es": 50,
+        "ehp": 500,
+        "fire": 75,
+        "cold": 74,
+        "light": 73,
+        "chaos": 10,
+        "armour": 200,
+        "evasion": 150,
+        "crit": 12.5,
+        "str": 20,
+        "dex": 21,
+        "int": 22,
+        "mana": 80,
+    }
+
+    result = calc_applied.stats_from_pob(calc)
+
+    assert result == {
+        "Life": 100.0,
+        "EnergyShield": 50.0,
+        "TotalEHP": 500.0,
+        "FireResist": 75.0,
+        "ColdResist": 74.0,
+        "LightningResist": 73.0,
+        "ChaosResist": 10.0,
+        "Armour": 200.0,
+        "Evasion": 150.0,
+        "CritChance": 12.5,
+        "Str": 20.0,
+        "Dex": 21.0,
+        "Int": 22.0,
+        "Mana": 80.0,
+    }
+    assert all(isinstance(value, float) for value in result.values())
+
+
+def test_calc_applied_stats_from_pob_defaults_missing_fields_to_zero():
+    result = calc_applied.stats_from_pob({})
+
+    assert result == {
+        "Life": 0.0,
+        "EnergyShield": 0.0,
+        "TotalEHP": 0.0,
+        "FireResist": 0.0,
+        "ColdResist": 0.0,
+        "LightningResist": 0.0,
+        "ChaosResist": 0.0,
+        "Armour": 0.0,
+        "Evasion": 0.0,
+        "CritChance": 0.0,
+        "Str": 0.0,
+        "Dex": 0.0,
+        "Int": 0.0,
+        "Mana": 0.0,
+    }
+    assert all(isinstance(value, float) for value in result.values())
+
+
+def test_calc_applied_stats_from_pob_converts_numeric_strings():
+    calc = {
+        "life": "100.5",
+        "es": "50",
+        "ehp": "500",
+        "fire": "75",
+        "cold": "0",
+        "light": 0,
+        "chaos": "45",
+        "armour": "100",
+        "evasion": "150",
+        "crit": "12.5",
+        "str": "10",
+        "dex": "14",
+        "int": "22",
+        "mana": 80,
+    }
+
+    assert calc_applied.stats_from_pob(calc) == {
+        "Life": 100.5,
+        "EnergyShield": 50.0,
+        "TotalEHP": 500.0,
+        "FireResist": 75.0,
+        "ColdResist": 0.0,
+        "LightningResist": 0.0,
+        "ChaosResist": 45.0,
+        "Armour": 100.0,
+        "Evasion": 150.0,
+        "CritChance": 12.5,
+        "Str": 10.0,
+        "Dex": 14.0,
+        "Int": 22.0,
+        "Mana": 80.0,
+    }
+
+
+@pytest.mark.parametrize(
+    "xml_text",
+    ["", "<PathOfBuilding2/>", "<PathOfBuilding2>Кириллица</PathOfBuilding2>"],
+)
+def test_calc_applied_key_for_matches_sha1_prefix(xml_text):
+    import hashlib
+
+    expected = hashlib.sha1(xml_text.encode("utf-8")).hexdigest()[:12]
+
+    assert calc_applied.key_for(xml_text) == expected
 
 
 # ---------- trade.py: prices.json ----------

@@ -11,16 +11,16 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import advice as advicemod
-from . import baserebuild, importcodes, itemcompare, parser
-from . import build as buildmod
-from . import combat as combatmod
+from . import itemcompare
 from . import compare as comparemod
 from . import dev as devmod
 from . import doctor as doctormod
 from . import economy as economymod
 from . import overlay as overlaymod
 from . import whatif as whatifmod
+from .calc import advice as advicemod
+from .calc import applied as calc_applied
+from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
 from .engine import pob as pobmod
 from .market import trade as trademod
 from .store import applied as appliedmod
@@ -75,11 +75,11 @@ def _effective():
     entries = appliedmod.load()
     if not entries:
         return b, xml, None
-    eff = appliedmod.effective_xml(xml, pobmod.equip)
+    eff = calc_applied.effective_xml(xml, entries, pobmod.equip)
     calc = pobmod.calc_xml(eff)
     b = dict(b)
     b["stats"] = dict(b["stats"])
-    b["stats"].update(appliedmod.stats_from_pob(calc))
+    b["stats"].update(calc_applied.stats_from_pob(calc))
     b["slots"] = dict(b["slots"])
     for entry in entries:
         slot = entry.get("slot")

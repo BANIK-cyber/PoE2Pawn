@@ -1,4 +1,4 @@
-"""Unit-тесты чистого разбора баз PoB (corepy.baserebuild.parse_bases).
+"""Unit-тесты чистого разбора баз PoB (corepy.calc.baserebuild.parse_bases).
 
 Настоящий Path of Building не нужен: временные файлы Data/Bases/*.lua
 создаются в tmp_path, движок PoB и сеть не используются.
@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from corepy import baserebuild
+from corepy.calc import baserebuild
 from corepy.store import paths
 
 FULL_RING = """itemBases["Metadata/Items/Rings/Ring1"] = {

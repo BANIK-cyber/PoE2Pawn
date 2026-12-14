@@ -10,21 +10,17 @@ NBSP = "\u00a0"
 
 def ps_int(x):
     """PowerShell [int] — округление к ближайшему (banker's rounding)."""
-    return int(round(float(x)))
+    return round(float(x))
 
 
 def ps_num(x, decimals=0):
     """Аналог "{0:N<decimals>}" с русской культурой."""
     val = float(x)
-    if decimals == 0:
-        s = f"{val:,.0f}"
-    else:
-        s = f"{val:,.{decimals}f}"
+    s = f"{val:,.0f}" if decimals == 0 else f"{val:,.{decimals}f}"
     return s.replace(",", NBSP).replace(".", ",")
 
 
 def ps_plain(x, decimals=0):
     """Число без групп разрядов, точка как разделитель (InvariantCulture)."""
     val = float(x)
-    s = f"{val:.{decimals}f}" if decimals else f"{val:.0f}"
-    return s
+    return f"{val:.{decimals}f}" if decimals else f"{val:.0f}"

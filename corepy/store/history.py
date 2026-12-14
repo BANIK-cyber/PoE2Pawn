@@ -4,8 +4,8 @@ import json
 import os
 from datetime import datetime
 
-from .. import build as buildmod
-from .. import importcodes
+from ..calc import build as buildmod
+from ..calc import importcodes
 from . import config, paths
 
 

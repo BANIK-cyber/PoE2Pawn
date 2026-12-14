@@ -13,7 +13,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from corepy import parser  # noqa: E402
+from corepy.calc import parser  # noqa: E402
 
 OUT = os.path.join(ROOT, "data", "mods.json")
 UA = "PoE2Pawn/1.0 (personal build advisor)"

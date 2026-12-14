@@ -3,7 +3,7 @@ import json
 import os
 import xml.etree.ElementTree as ET
 
-from . import parser as itemparser  # noqa: F401
+from .calc import parser as itemparser  # noqa: F401
 from .engine import pob as enginemod
 
 from .store import paths
