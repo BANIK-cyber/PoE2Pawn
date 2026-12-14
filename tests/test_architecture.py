@@ -1,4 +1,4 @@
-"""Архитектурные границы этапа 2.1: store/engine/market и пересборка баз.
+"""Архитектурные границы этапа 2.1–2.2: store/engine/market, calc и пересборка баз.
 
 Исходники читаются через AST и ``inspect``, поэтому проверки не зависят от имён
 приватных функций, не запускают Lua, сеть и не читают данные оператора.
@@ -26,9 +26,36 @@ LEGACY_FILE_NAMES = (
     "pob",
     "trade",
     "rates",
+    "parser",
+    "build",
+    "advice",
+    "combat",
+    "itemcompare",
+    "importcodes",
+    "psfmt",
+    "dev",
+    "doctor",
+    "economy",
+    "whatif",
+    "compare",
+    "baserebuild",
 )
 LEGACY_MODULES = tuple(f"corepy.{name}" for name in LEGACY_FILE_NAMES)
 DATA_FILES = ("bases.json", "gems.json")
+CALC_ALLOWED_STORE_IMPORT = "corepy.store.paths"
+CALC_FORBIDDEN_IMPORTS = (
+    "corepy.engine",
+    "corepy.market",
+    "corepy.store.config",
+    "corepy.store.applied",
+    "corepy.store",
+    BRIDGE,
+    "requests",
+    "subprocess",
+)
+CALC_NETWORK_MODULES = ("socket", "urllib", "http", "httplib", "ftplib", "smtplib", "requests")
+CALC_LUA_IMPORTS = ("ctypes",)
+CALC_LUA_NAMES = (BRIDGE, "_LUA_LOCK", "lua_State")
 
 
 def _py_files(*roots):
@@ -70,6 +97,55 @@ def _imported_names(path):
                     continue
                 names.append(f"{base}.{alias.name}" if base else alias.name)
     return names
+
+
+def _import_targets(path):
+    """Абсолютные цели импортов: модули и импортированные из них имена.
+
+    База ``from ... import`` не считается отдельной целью, поэтому
+    ``from ..store import paths`` даёт только ``corepy.store.paths``.
+    """
+    package = list(path.relative_to(ROOT).with_suffix("").parts[:-1])
+    targets = []
+    for node in ast.walk(_tree(path)):
+        if isinstance(node, ast.Import):
+            targets.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                up = node.level - 1
+                base_parts = list(package[:-up] if up else package)
+                if node.module:
+                    base_parts.extend(node.module.split("."))
+                base = ".".join(base_parts)
+            else:
+                base = node.module or ""
+            if base and (not node.names or any(alias.name == "*" for alias in node.names)):
+                targets.append(base)
+            for alias in node.names:
+                if alias.name == "*":
+                    continue
+                targets.append(f"{base}.{alias.name}" if base else alias.name)
+    return targets
+
+
+def _top_level_functions(path):
+    return {
+        node.name
+        for node in _tree(path).body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def _calc_import_allowed(name):
+    if name.split(".")[0] in sys.stdlib_module_names:
+        return True
+    if name == "corepy.calc" or name.startswith("corepy.calc."):
+        return True
+    return name == CALC_ALLOWED_STORE_IMPORT or name.startswith(f"{CALC_ALLOWED_STORE_IMPORT}.")
+
+
+def _is_module_or_child(name, module):
+    return name == module or name.startswith(f"{module}.")
 
 
 def _dotted(node):
@@ -268,6 +344,113 @@ def test_market_does_not_import_config():
         if name.startswith(("corepy.store.config", "corepy.settings"))
     ]
     assert importers == []
+
+
+def test_calc_imports_only_stdlib_own_package_and_store_paths():
+    offenders = [
+        (_relative(path), name)
+        for path in _py_files(CORE / "calc")
+        for name in _import_targets(path)
+        if not _calc_import_allowed(name)
+    ]
+    assert offenders == []
+
+
+def test_calc_does_not_import_engine_market_config_bridge_network_or_lua():
+    offenders = []
+    for path in _py_files(CORE / "calc"):
+        for name in _import_targets(path):
+            if name == CALC_ALLOWED_STORE_IMPORT or name.startswith(f"{CALC_ALLOWED_STORE_IMPORT}."):
+                continue
+            root = name.split(".")[0]
+            blocked = (
+                any(name == bad or name.startswith(f"{bad}.") for bad in CALC_FORBIDDEN_IMPORTS)
+                or root in CALC_NETWORK_MODULES
+                or root in CALC_LUA_IMPORTS
+            )
+            if blocked:
+                offenders.append((_relative(path), name))
+    assert offenders == []
+
+
+def test_calc_does_not_touch_lua_bridge():
+    offenders = []
+    for path in _py_files(CORE / "calc"):
+        relative = _relative(path)
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Name) and node.id in CALC_LUA_NAMES:
+                offenders.append((relative, node.id))
+            elif isinstance(node, ast.Attribute) and node.attr in CALC_LUA_NAMES:
+                offenders.append((relative, node.attr))
+            elif (
+                isinstance(node, ast.Constant)
+                and isinstance(node.value, str)
+                and any(token in node.value for token in CALC_LUA_NAMES)
+            ):
+                offenders.append((relative, node.value))
+    assert offenders == []
+
+
+def test_calc_does_not_read_config_or_write_files():
+    offenders = []
+    for path in _py_files(CORE / "calc"):
+        relative = _relative(path)
+        for node in ast.walk(_tree(path)):
+            if isinstance(node, ast.Constant) and isinstance(node.value, str) and "config.json" in node.value:
+                offenders.append((relative, "config.json"))
+            elif isinstance(node, ast.Attribute) and node.attr in {
+                "config_path",
+                "write_text",
+                "write_bytes",
+                "data_write",
+            }:
+                offenders.append((relative, node.attr))
+            elif isinstance(node, ast.Call) and _call_name(node) == "open" and _write_mode(node):
+                offenders.append((relative, "open-write"))
+            elif isinstance(node, ast.Call) and _call_name(node) == "data_write":
+                offenders.append((relative, "data_write"))
+    assert offenders == []
+
+
+def test_store_applied_keeps_only_storage_operations():
+    path = CORE / "store" / "applied.py"
+    functions = _top_level_functions(path)
+    assert {name for name in functions if not name.startswith("_")} == {"load", "save", "add", "remove"}
+    assert functions.isdisjoint({"effective_xml", "stats_from_pob", "key_for"})
+    forbidden_imports = ("corepy.calc", "corepy.engine", "corepy.parser")
+    assert not any(
+        _is_module_or_child(name, bad)
+        for name in _imported_names(path)
+        for bad in forbidden_imports
+    )
+
+
+def test_calc_applied_keeps_xml_part_without_store_or_engine():
+    path = CORE / "calc" / "applied.py"
+    assert {"effective_xml", "stats_from_pob", "key_for"} <= _top_level_functions(path)
+    forbidden_imports = ("corepy.store", "corepy.engine")
+    assert not any(
+        _is_module_or_child(name, bad) or _is_module_or_child(name, BRIDGE)
+        for name in _imported_names(path)
+        for bad in forbidden_imports
+    )
+
+
+def test_main_uses_calc_applied_for_xml_part():
+    path = CORE / "main.py"
+    assert "corepy.calc.applied" in _imported_names(path)
+    source = path.read_text(encoding="utf-8")
+    assert "effective_xml(" in source
+    assert "stats_from_pob(" in source
+    assert "appliedmod.effective_xml" not in source
+    assert "appliedmod.stats_from_pob" not in source
+    assert "appliedmod.key_for" not in source
+
+
+def test_fetch_mods_imports_calc_parser():
+    names = _imported_names(TOOLS / "fetch_mods.py")
+    assert "corepy.calc.parser" in names
+    assert not any(name == "corepy.parser" or name.startswith("corepy.parser.") for name in names)
 
 
 def test_market_has_no_removed_league_or_rate_functions():

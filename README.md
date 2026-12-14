@@ -69,21 +69,32 @@ POST /api/overlay                 — показать бейдж поверх �
 ```
 corepy/          Python-ядро (FastAPI + логика)
   main.py        эндпоинты и статика
-  parser.py      разбор текста предмета
-  build.py       билд из XML + вердикт по предмету
-  advice.py      диагностика и план закупки
-  combat.py      разбор урона и живучести
-  dev.py         измерение модов, гемов, поддержек
-  compare.py     сравнение с эталоном
-  baserebuild.py пересборка data/bases.json и gems.json
+  overlay.py     настройки оверлея (config.json)
   overlay_app.py окно-оверлей
-  psfmt.py       форматирование чисел (NBSP, запятая, banker's rounding)
+  hotkey_app.py  глобальная горячая клавиша
+  launcher.py    запуск ядра, окна и хоткея
+  native_window.py нативное окно на WebView2
+  calc/          расчётный слой
+    parser.py      разбор текста предмета
+    build.py       билд из XML + вердикт по предмету
+    advice.py      диагностика и план закупки
+    combat.py      разбор урона и живучести
+    itemcompare.py сравнение двух предметов
+    psfmt.py       форматирование чисел (NBSP, запятая, banker's rounding)
+    importcodes.py импорт билда по коду PoB
+    dev.py         измерение модов, гемов, поддержек
+    doctor.py      оценка билда 0–100 и топ-3 действия
+    economy.py     экономика апгрейдов в Divine
+    whatif.py      примерка изменений на копии XML
+    compare.py     сравнение с эталоном
+    baserebuild.py пересборка data/bases.json и gems.json
+    applied.py     XML-часть виртуально надетых предметов
   store/         слой хранения
     paths.py     пути к данным (билды, кэши, логи)
     config.py    чтение и запись config.json
     applog.py    журнал приложения
     history.py   импорт и история билдов
-    applied.py   виртуально надетые предметы
+    applied.py   хранение applied.json (виртуально надетые предметы)
     datasets.py  запись data/bases.json и gems.json
   engine/
     pob.py       мост к PoB (через tools/pob_calc.py)
@@ -91,7 +102,8 @@ corepy/          Python-ядро (FastAPI + логика)
     trade.py     трейд и цены
     rates.py     курс Divine
 ui-web/          интерфейс: index.html, app.js, styles.css
-tools/           pob_calc.py (Lua-мост), fetch_currency.py
+tools/           pob_calc.py (Lua-мост), fetch_currency.py,
+                 fetch_mods.py (dev-скрипт на corepy.calc.parser)
 tests/           pytest для ядра
 assets/currency/ официальные иконки валют из CDN PoE
 data/            базы предметов, камни, id статов трейда

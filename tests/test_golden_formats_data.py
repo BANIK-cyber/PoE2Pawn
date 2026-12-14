@@ -141,6 +141,13 @@ def test_applied_save_and_load_golden_file(writable):
     assert applied.load() == items
 
 
+def test_applied_load_corrupt_file_returns_empty(writable):
+    """Повреждённый applied.json не роняет загрузку — пустой список."""
+    _write(writable, "applied.json", "{broken")
+
+    assert applied.load() == []
+
+
 def test_applied_add_replaces_same_slot_and_appends(writable):
     """add() заменяет запись того же слота и добавляет новую в конец списка."""
     golden = _golden("applied_golden.json")

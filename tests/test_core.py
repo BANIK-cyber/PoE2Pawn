@@ -1,6 +1,7 @@
 """Тесты Python-ядра (замена Pester-тестов PowerShell)."""
 import os
 import sys
+import xml.etree.ElementTree as ET
 
 import pytest
 
@@ -95,3 +96,36 @@ def test_compare_item(current_build):
     assert res is not None
     assert res["verdict"] in ("yes", "no", "maybe")
     assert isinstance(res["reasons"], list)
+
+
+def test_findall_searches_path_without_namespace():
+    root = ET.fromstring(
+        '<Root xmlns="urn:test"><Group><Leaf id="1"/><Leaf id="2"/></Group></Root>'
+    )
+
+    found = buildmod._findall(root, "Group/Leaf")
+
+    assert [el.get("id") for el in found] == ["1", "2"]
+    assert buildmod._findall(root, "Group/Missing") == []
+
+
+def test_load_build_collects_trigger_sources(tmp_path):
+    xml_path = tmp_path / "trigger.xml"
+    xml_path.write_text(
+        """<PathOfBuilding2>
+  <Build className="Witch" ascendClassName="Blood Mage" level="1" mainSocketGroup="0"/>
+  <Items activeItemSet="1">
+    <Item id="1">Rarity: UNIQUE
+Ring of the Triggered
+Prismatic Ring
+--------
+Trigger Level 1 Test on Hit</Item>
+  </Items>
+</PathOfBuilding2>""",
+        encoding="utf-8",
+    )
+
+    build = buildmod.load_build(str(xml_path), db={})
+
+    assert build["triggerSources"] == ["Ring of the Triggered"]
+    assert build["hasTrigger"] is True
