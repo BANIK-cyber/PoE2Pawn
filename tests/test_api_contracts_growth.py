@@ -13,9 +13,9 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from corepy import dev as devmod
 from corepy import economy as economymod
 from corepy import main as mainmod
+from corepy.calc import dev as devmod
 from corepy.engine import pob as pobmod
 from corepy.main import app
 from corepy.store import paths
@@ -354,7 +354,7 @@ def test_steps_contract_and_cache(client, monkeypatch):
     support_calls = []
     calc_calls = []
 
-    def fake_measure_supports(_build, _base, _xml_text, _workers=4):
+    def fake_measure_supports(*_args, **_kwargs):
         support_calls.append(1)
         return [
             {"pos": 0, "old": "OldA", "new": "A", "dps": 50.0},

@@ -884,10 +884,10 @@ def test_pob_calc_is_imported_only_by_engine_pob():
     "relative",
     [
         "corepy/main.py",
-        "corepy/dev.py",
-        "corepy/compare.py",
-        "corepy/whatif.py",
-        "corepy/itemcompare.py",
+        "corepy/calc/compare.py",
+        "corepy/calc/dev.py",
+        "corepy/calc/itemcompare.py",
+        "corepy/calc/whatif.py",
         "corepy/store/applied.py",
     ],
 )

@@ -3,13 +3,17 @@
 Тесты офлайн: движок подменяется на уровне модуля, пути и конфиг уводятся во
 временные каталоги, Lua, сеть и данные оператора не используются.
 """
+import ast
 import json
 import os
 import sys
+from pathlib import Path
+
+import pytest
 
 
 def test_measure_delegates_item_equip_and_calc_many_to_engine(monkeypatch):
-    from corepy import dev as devmod
+    from corepy.calc import dev as devmod
 
     equip_calls = []
     calc_calls = []
@@ -22,8 +26,6 @@ def test_measure_delegates_item_equip_and_calc_many_to_engine(monkeypatch):
         calc_calls.append((list(xml_texts), workers))
         return [{"dps": 120.0, "ehp": 110.0} for _ in xml_texts]
 
-    monkeypatch.setattr(devmod.enginemod, "equip", fake_equip)
-    monkeypatch.setattr(devmod.enginemod, "calc_many", fake_calc_many)
     monkeypatch.setattr(devmod, "load_gems", dict)
     build = {
         "slots": {"Ring 1": {"pobText": "Rarity: RARE\nTest Ring"}},
@@ -32,7 +34,15 @@ def test_measure_delegates_item_equip_and_calc_many_to_engine(monkeypatch):
     }
     base = {"dps": 100.0, "ehp": 100.0}
 
-    rows = devmod.measure(build, base, None, workers=3, xml_text="<PathOfBuilding2/>")
+    rows = devmod.measure(
+        build,
+        base,
+        None,
+        workers=3,
+        xml_text="<PathOfBuilding2/>",
+        calc_many=fake_calc_many,
+        equip=fake_equip,
+    )
 
     assert equip_calls, "измерение мода должно применять предмет через движок"
     assert {slot for _xml, _item, slot in equip_calls} == {"Ring 1"}
@@ -44,7 +54,7 @@ def test_measure_delegates_item_equip_and_calc_many_to_engine(monkeypatch):
 
 
 def test_measure_supports_delegates_calc_many_to_engine(monkeypatch):
-    from corepy import dev as devmod
+    from corepy.calc import dev as devmod
 
     calc_calls = []
 
@@ -52,16 +62,220 @@ def test_measure_supports_delegates_calc_many_to_engine(monkeypatch):
         calc_calls.append((list(xml_texts), workers))
         return [{"dps": 120.0, "ehp": 0} for _ in xml_texts]
 
-    monkeypatch.setattr(devmod.enginemod, "calc_many", fake_calc_many)
     monkeypatch.setattr(devmod, "support_swaps", lambda *_args: [(0, "Old", "New", "<changed/>")])
     base = {"dps": 100.0}
 
     rows = devmod.measure_supports(
-        {"mainSkill": "Test"}, base, "<PathOfBuilding2/>", workers=2
+        {"mainSkill": "Test"},
+        base,
+        "<PathOfBuilding2/>",
+        workers=2,
+        calc_many=fake_calc_many,
     )
 
     assert calc_calls == [(["<changed/>"], 2)]
     assert rows == [{"pos": 0, "old": "Old", "new": "New", "dps": 20.0}]
+
+
+def test_measure_returns_empty_without_base_dps():
+    from corepy.calc import dev as devmod
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("без базового DPS зависимости не вызываются")
+
+    rows = devmod.measure(
+        {},
+        {"dps": 0.0, "dot": 0.0},
+        None,
+        xml_text="<PathOfBuilding2/>",
+        calc_many=forbidden,
+        equip=forbidden,
+    )
+
+    assert rows == []
+
+
+def test_measure_supports_returns_empty_without_base_dps():
+    from corepy.calc import dev as devmod
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("без базового DPS зависимости не вызываются")
+
+    rows = devmod.measure_supports(
+        {},
+        {"dps": 0.0},
+        "<PathOfBuilding2/>",
+        calc_many=forbidden,
+    )
+
+    assert rows == []
+
+
+def test_measure_supports_returns_empty_without_swaps(monkeypatch):
+    from corepy.calc import dev as devmod
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("без замен поддержек зависимости не вызываются")
+
+    monkeypatch.setattr(devmod, "support_swaps", lambda *_args: [])
+
+    rows = devmod.measure_supports(
+        {},
+        {"dps": 100.0},
+        "<PathOfBuilding2/>",
+        calc_many=forbidden,
+    )
+
+    assert rows == []
+
+
+def test_measure_applies_amulet_mods_through_passed_equip(monkeypatch):
+    from corepy.calc import dev as devmod
+
+    equip_calls = []
+    calc_calls = []
+
+    def fake_equip(xml_text, item_text, slot):
+        equip_calls.append((xml_text, item_text, slot))
+        return f"{xml_text}<Equipped slot=\"{slot}\"/>"
+
+    def fake_calc_many(xml_texts, workers=4):
+        calc_calls.append((list(xml_texts), workers))
+        return [{"dps": 120.0, "ehp": 110.0} for _ in xml_texts]
+
+    monkeypatch.setattr(devmod, "load_gems", dict)
+    build = {
+        "slots": {
+            "Ring 1": {"pobText": "Rarity: RARE\nTest Ring"},
+            "Amulet": {"pobText": "Rarity: RARE\nTest Amulet"},
+        },
+        "mainSkill": "Test",
+        "mainSocketGroup": 0,
+    }
+
+    rows = devmod.measure(
+        build,
+        {"dps": 100.0, "ehp": 100.0},
+        None,
+        workers=2,
+        xml_text="<PathOfBuilding2/>",
+        calc_many=fake_calc_many,
+        equip=fake_equip,
+    )
+
+    assert {slot for _xml, _item, slot in equip_calls} == {"Ring 1", "Amulet"}
+    assert any(
+        slot == "Amulet" and "+1 to Level of all Lightning Skills" in item_text
+        for _xml, item_text, slot in equip_calls
+    )
+    assert len(calc_calls) == 1
+    assert calc_calls[0][1] == 2
+    assert rows
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected_names"),
+    [
+        (
+            "balanced",
+            [
+                "+40% к урону молнии",
+                "+35% к урону заклинаний",
+                "+25% к скорости каста",
+            ],
+        ),
+        (
+            "defense",
+            [
+                "+25% к скорости каста",
+                "+35% к урону заклинаний",
+                "+40% к урону молнии",
+            ],
+        ),
+    ],
+    ids=["balanced", "defense"],
+)
+def test_measure_sorts_mods_by_mode(monkeypatch, mode, expected_names):
+    from corepy.calc import dev as devmod
+
+    def fake_equip(xml_text, item_text, slot):
+        return f"{xml_text}\n{item_text}<!-- {slot} -->"
+
+    def fake_calc_many(xml_texts, workers=4):
+        assert workers == 4
+        rows = []
+        for xml_text in xml_texts:
+            if "40% increased Lightning Damage" in xml_text:
+                rows.append({"dps": 200.0, "ehp": 100.0})
+            elif "35% increased Spell Damage" in xml_text:
+                rows.append({"dps": 150.0, "ehp": 200.0})
+            elif "25% increased Cast Speed" in xml_text:
+                rows.append({"dps": 100.0, "ehp": 300.0})
+            else:
+                rows.append({"dps": 100.0, "ehp": 100.0})
+        return rows
+
+    monkeypatch.setattr(devmod, "load_gems", dict)
+    build = {
+        "slots": {"Ring 1": {"pobText": "Rarity: RARE\nTest Ring"}},
+        "mainSkill": "Test",
+        "mainSocketGroup": 0,
+    }
+
+    rows = devmod.measure(
+        build,
+        {"dps": 100.0, "ehp": 100.0},
+        None,
+        xml_text="<PathOfBuilding2/>",
+        mode=mode,
+        calc_many=fake_calc_many,
+        equip=fake_equip,
+    )
+
+    expected = [f"кольцо 1 · {name}" for name in expected_names]
+    actual = [row["label"] for row in rows if row["label"] in expected]
+    assert actual == expected
+
+
+def test_load_gems_reads_gems_json_through_data_file(monkeypatch, tmp_path):
+    from corepy.calc import dev as devmod
+    from corepy.store import paths
+
+    gems_path = tmp_path / "gems.json"
+    gems_path.write_text('{"Fireball": {"kind": "skill"}}', encoding="utf-8")
+    data_file_calls = []
+
+    def fake_data_file(name):
+        data_file_calls.append(name)
+        return str(gems_path)
+
+    monkeypatch.setattr(devmod, "_gems", None)
+    monkeypatch.setattr(paths, "data_file", fake_data_file)
+
+    first = devmod.load_gems()
+    second = devmod.load_gems()
+
+    assert data_file_calls == ["gems.json"]
+    assert first == {"Fireball": {"kind": "skill"}}
+    assert second is first
+
+
+@pytest.mark.parametrize("relative", ["corepy/calc/dev.py", "corepy/calc/whatif.py"])
+def test_calc_modules_import_no_engine_market_config_or_network(relative):
+    root = Path(__file__).resolve().parents[1]
+    tree = ast.parse((root / relative).read_text(encoding="utf-8"))
+    imported = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            imported.append(module)
+            imported.extend(f"{module}.{alias.name}" for alias in node.names)
+
+    forbidden = ("engine", "market", "pob_calc", "config", "socket", "requests", "urllib", "http")
+    for name in imported:
+        assert not any(token in name for token in forbidden), f"{relative}: запрещённый импорт {name}"
 
 
 def test_launcher_appdata_reads_store_writable_path(monkeypatch, tmp_path):

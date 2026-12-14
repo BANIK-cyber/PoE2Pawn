@@ -1,12 +1,8 @@
 """Порт Development.ps1: измерение вариантов (моды, гем, поддержки)."""
 import json
-import os
 import xml.etree.ElementTree as ET
 
-from .calc import parser as itemparser  # noqa: F401
-from .engine import pob as enginemod
-
-from .store import paths
+from ..store import paths
 
 _gems = None
 
@@ -134,7 +130,7 @@ def _group_gems_classified(build, xml_text, group):
             main_idx = idx
             break
     if main_idx is None:
-        for idx, name, kind in classified:
+        for idx, _name, kind in classified:
             if kind == "skill":
                 main_idx = idx
                 break
@@ -146,8 +142,8 @@ def _group_gems_classified(build, xml_text, group):
     return main_idx, supports
 
 
-def _with_item(xml_text, item_text, slot):
-    return enginemod.equip(xml_text, item_text, slot)
+def _with_item(xml_text, item_text, slot, equip):
+    return equip(xml_text, item_text, slot)
 
 
 def _support_candidates(build, xml_text):
@@ -231,7 +227,7 @@ def _swap_support(xml_text, group, xml_index, cand, info):
     return _clone_with(xml_text, swap)
 
 
-def measure_supports(build, base, xml_text, workers: int = 4):
+def measure_supports(build, base, xml_text, workers: int = 4, *, calc_many):
     """Меряет только замены поддержек — быстро, для пошагового плана."""
     base_dps = _dps(base)
     if base_dps <= 0:
@@ -239,9 +235,9 @@ def measure_supports(build, base, xml_text, workers: int = 4):
     swaps = support_swaps(build, xml_text)
     if not swaps:
         return []
-    calcs = enginemod.calc_many([s[3] for s in swaps], workers=workers)
+    calcs = calc_many([s[3] for s in swaps], workers=workers)
     rows = []
-    for (xml_index, old, cand, _x), calc in zip(swaps, calcs):
+    for (xml_index, old, cand, _x), calc in zip(swaps, calcs, strict=False):
         dps = _dps(calc)
         if dps <= 1:
             continue
@@ -259,7 +255,8 @@ def _clone_with(xml_text, mutate):
     return ET.tostring(root, encoding="unicode")
 
 
-def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = "dps"):
+def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = "dps", *,  # noqa: C901  (перенесённая логика замеров)
+            calc_many, equip):
     """Возвращает строки вариантов; формат как у PowerShell-версии."""
     base_dps = _dps(base)
     base_ehp = float(base.get("ehp", 0))
@@ -278,7 +275,7 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = 
         for mod, name, stat, mn, _tags in _all_mods(build):
             text = it["pobText"].rstrip() + "\n" + mod
             jobs.append(("mod", {"name": name, "slot": slot, "stat": stat, "min": mn},
-                         _with_item(xml, text, slot)))
+                         _with_item(xml, text, slot, equip)))
 
     # +1 к уровню камней молнии
     it = build["slots"].get("Amulet")
@@ -286,7 +283,7 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = 
         text = it["pobText"].rstrip() + "\n+1 to Level of all Lightning Skills"
         jobs.append(("mod", {"name": "+1 к уровню камней молнии", "slot": "Amulet",
                              "stat": "# to Level of all Lightning Skills", "min": 1},
-                     _with_item(xml, text, "Amulet")))
+                     _with_item(xml, text, "Amulet", equip)))
 
     # уровень основного гема +1
     group = int(build.get("mainSocketGroup") or 0)
@@ -336,10 +333,10 @@ def measure(build, base, xml_path, workers: int = 4, xml_text=None, mode: str = 
         if runs >= 8:
             break
 
-    calcs = enginemod.calc_many([j[2] for j in jobs], workers=workers)
+    calcs = calc_many([j[2] for j in jobs], workers=workers)
 
     rows = []
-    for (kind, meta, _), calc in zip(jobs, calcs):
+    for (kind, meta, _), calc in zip(jobs, calcs, strict=False):
         dps = _dps(calc)
         if kind == "support" and dps <= 1:
             continue

@@ -1,7 +1,6 @@
 """Сравнение двух предметов: что даёт каждый, разница, вердикт и совет."""
-from .calc import build as buildmod
-from .calc import parser as itemparser
-from .engine import pob as pobmod
+from . import build as buildmod
+from . import parser as itemparser
 
 STAT_LABELS = [
     ("life", "жизнь", 0),
@@ -31,7 +30,7 @@ def _num(item, key):
 
 def _fmt(v):
     if abs(v - round(v)) < 0.05:
-        return str(int(round(v)))
+        return str(round(v))
     return f"{v:.1f}"
 
 
@@ -56,7 +55,7 @@ def _resolve_slot(build, item, wanted=None):
     return candidates[0] if candidates else base_slot
 
 
-def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
+def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None, *, calc_fn, equip):  # noqa: C901  (перенесённое сравнение предметов: поведение не меняем)
     a = itemparser.parse_item(a_text or "")
     b = itemparser.parse_item(b_text or "")
     if not a or not b:
@@ -79,8 +78,8 @@ def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
         target = _resolve_slot(build, a, slot or a.get("slot") or b.get("slot"))
         if target:
             try:
-                calc_a = pobmod.calc_xml(pobmod.equip(xml, a.get("pobText") or a_text, target), want_groups=False)
-                calc_b = pobmod.calc_xml(pobmod.equip(xml, b.get("pobText") or b_text, target), want_groups=False)
+                calc_a = calc_fn(equip(xml, a.get("pobText") or a_text, target))
+                calc_b = calc_fn(equip(xml, b.get("pobText") or b_text, target))
                 base_dps = float(base_calc.get("dps", 0)) + float(base_calc.get("dot", 0))
                 base_ehp = float(base_calc.get("ehp", 0))
 
@@ -106,7 +105,7 @@ def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
             weight = 1.0
         elif d["key"] in ("fire", "cold", "light"):
             weight = 1.6
-        elif d["key"] in ("chaos",):
+        elif d["key"] == "chaos":
             weight = 0.7
         elif d["key"] in ("armour", "evasion", "armourPct", "evasionPct"):
             weight = 0.5
@@ -148,7 +147,6 @@ def compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
         elif dd < -0.5 and de > 0.5:
             advice.append("Второй крепче, но урон ниже — для триггерного билда урон обычно важнее.")
 
-    res_b = (a.get("stats") or {}).get("fire", 0)
     for d in diff:
         if d["key"] in ("fire", "cold", "light") and abs(d["delta"]) >= 10:
             who = "второй" if d["delta"] > 0 else "первый"

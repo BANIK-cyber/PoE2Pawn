@@ -592,7 +592,7 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
         base_calls.append(path)
         return base_calc
 
-    def fake_compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None):
+    def fake_compare(a_text, b_text, build=None, base_calc=None, xml="", slot=None, **_kwargs):
         compare_calls.append({
             "a": a_text,
             "b": b_text,
@@ -621,6 +621,39 @@ def test_compare_items_calculates_base_when_missing(client, monkeypatch):
     assert call["base_calc"] is base_calc
     assert "PathOfBuilding" in call["xml"]
     assert call["slot"] == "Ring 1"
+
+
+def test_compare_items_passes_calc_fn_without_groups(client, monkeypatch):
+    _save_applied([{"slot": "Ring 2", "item": RING, "name": "Test Ring"}])
+    calc_calls = []
+    equip_calls = []
+
+    def fake_calc(xml_text, want_groups=True):
+        calc_calls.append((xml_text, want_groups))
+        return {"dps": 100.0, "dot": 0.0, "ehp": 2000.0}
+
+    def fail_get_base(*_args, **_kwargs):
+        raise AssertionError("базовый расчёт уже есть, get_base не нужен")
+
+    def fake_equip(xml_text, item_text, slot_name):
+        equip_calls.append((xml_text, item_text, slot_name))
+        return f"{xml_text}<!-- {item_text.splitlines()[1]} -->"
+
+    monkeypatch.setattr(mainmod.pobmod, "calc_xml", fake_calc)
+    monkeypatch.setattr(mainmod.pobmod, "equip", fake_equip)
+    monkeypatch.setattr(mainmod.pobmod, "get_base", fail_get_base)
+
+    response = client.post(
+        "/api/compare-items",
+        json={"a": RING, "b": BETTER_RING, "slot": "Ring 1"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["ok"] is True
+    assert body["pob"]["slot"] == "Ring 1"
+    assert [want_groups for _xml, want_groups in calc_calls] == [True, False, False]
+    assert [slot for _xml, _item, slot in equip_calls] == ["Ring 2", "Ring 1", "Ring 1"]
 
 
 def test_compare_items_unknown_item_error(client):

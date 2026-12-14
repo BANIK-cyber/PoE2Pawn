@@ -201,7 +201,7 @@ def _reset_caches():
     parser = sys.modules.get("corepy.calc.parser")
     if parser is not None:
         parser._db_cache = None
-    dev = sys.modules.get("corepy.dev")
+    dev = sys.modules.get("corepy.calc.dev")
     if dev is not None:
         dev._gems = None
     main = sys.modules.get("corepy.main")

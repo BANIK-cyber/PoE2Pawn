@@ -1,5 +1,5 @@
 """Порт Compare.ps1: сравнение билда с эталоном."""
-from .calc.psfmt import ps_num
+from .psfmt import ps_num
 
 RU_SLOT = {
     "Helmet": "шлем", "Body Armour": "тело", "Gloves": "перчатки", "Boots": "ботинки",
@@ -29,11 +29,10 @@ def _cfg_key(key):
             s = s[len(prefix):]
             break
     import re
-    s = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
-    return s
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", s)
 
 
-def compare_builds(mine, ref, mine_pob=None, ref_pob=None):
+def compare_builds(mine, ref, mine_pob=None, ref_pob=None):  # noqa: C901  (перенесённое сравнение билдов: поведение не меняем)
     rows = []
 
     a_skill = f"{mine['mainSkill']} · {mine['mainGemLevel']} ур." if mine.get("mainSkill") else "не выбран"
@@ -152,8 +151,6 @@ def compare_builds(mine, ref, mine_pob=None, ref_pob=None):
 import copy
 import xml.etree.ElementTree as ET
 
-from .engine import pob as pobmod
-
 COMPARE_METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
 
 # факторы строго по ТЗ: оружие, кольца, амулет, тело, поддержки, дерево
@@ -231,9 +228,9 @@ def group_gems(xml_text, group=None):
             if g.tag.split("}")[-1] == "Gem"]
 
 
-def apply_slot(my_xml, slot_name, item_text):
-    """Подставляет предмет в слот копии XML (через готовый equip)."""
-    return pobmod.equip(my_xml, item_text, slot_name)
+def apply_slot(my_xml, slot_name, item_text, *, equip):
+    """Подставляет предмет в слот копии XML через переданную функцию equip."""
+    return equip(my_xml, item_text, slot_name)
 
 
 def apply_supports(my_xml, ref_xml, group=None):
@@ -327,7 +324,7 @@ def _factor(key, label, available, reason="", calc=None):
             "reason": reason, "calc": calc}
 
 
-def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn):
+def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn, *, equip):
     """Каждый фактор — от ИСХОДНОГО my_xml, не от предыдущего результата."""
     factors = []
 
@@ -338,7 +335,7 @@ def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn):
                                    reason="В эталонном билде слот отсутствует"))
             continue
         try:
-            candidate = apply_slot(my_xml, slot, ref_item)
+            candidate = apply_slot(my_xml, slot, ref_item, equip=equip)
         except Exception as e:  # noqa: BLE001
             factors.append(_factor(key, label, available=False,
                                    reason=f"Не удалось подставить: {e}"))
@@ -403,16 +400,18 @@ def isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn):
     return result
 
 
-def compare_xml(my_xml, ref_xml, calc=None, my_baseline=None):
-    """Сравнение билдов с изолированной декомпозицией факторов."""
-    calc_fn = calc or (lambda x: pobmod.calc_xml(x, want_groups=False))
+def compare_xml(my_xml, ref_xml, *, calc_fn, equip, my_baseline=None):
+    """Сравнение билдов с изолированной декомпозицией факторов.
 
+    `calc_fn` считает XML через PoB, `equip` подставляет предмет в слот —
+    обе функции передаёт вызывающий слой.
+    """
     if my_baseline is None:
         my_baseline = metrics_of(calc_fn(my_xml))
     ref_metrics = metrics_of(calc_fn(ref_xml))
     delta, delta_pct = diff_of(my_baseline, ref_metrics)
 
-    breakdown = isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn)
+    breakdown = isolated_breakdown(my_xml, ref_xml, my_baseline, calc_fn, equip=equip)
 
     available = [b for b in breakdown if b.get("available")]
     available.sort(

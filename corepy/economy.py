@@ -5,7 +5,7 @@
 """
 import time
 
-from . import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
+from .calc import dev as devmod  # noqa: F401  (оставлено для совместимости импорта)
 from .market import rates
 from .market import trade as trademod
 from .store import config

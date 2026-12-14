@@ -1,13 +1,11 @@
 """What-if: примерить изменения на копии XML и сравнить «было → стало».
 
 Исходный файл билда не трогаем: все правки идут в строке XML в памяти,
-пересчёт — один вызов pob.calc_xml.
+пересчёт — переданная функция calc_fn.
 """
-import copy
 import xml.etree.ElementTree as ET
 
 from . import dev as devmod
-from .engine import pob as pobmod
 
 METRICS = ("dps", "ehp", "life", "es", "fire", "cold", "light", "chaos")
 
@@ -24,11 +22,11 @@ def find_mod_line(label=None, stat=None):
     return None
 
 
-def apply_item(xml_text, slot, item_text):
-    return pobmod.equip(xml_text, item_text, slot)
+def apply_item(xml_text, slot, item_text, *, equip):
+    return equip(xml_text, item_text, slot)
 
 
-def apply_mod(xml_text, slot, mod_line=None, label=None, stat=None):
+def apply_mod(xml_text, slot, mod_line=None, label=None, stat=None, *, equip):
     """Добавляет строку мода к текущему предмету слота (или к новому, если слота нет)."""
     mod = mod_line or find_mod_line(label=label, stat=stat)
     if not mod:
@@ -56,7 +54,7 @@ def apply_mod(xml_text, slot, mod_line=None, label=None, stat=None):
         base = "Rarity: RARE\nTest Item\nTest Base\n--------\n"
         item_text = base
     new_text = item_text.rstrip() + "\n" + mod
-    return pobmod.equip(xml_text, new_text, slot)
+    return equip(xml_text, new_text, slot)
 
 
 # ---------- изменение 2: замена камня поддержки ----------
@@ -88,7 +86,7 @@ def apply_support(xml_text, new_gem, group=None, old_gem=None, gem_pos=None):
 
 # ---------- сборка ----------
 
-def apply_changes(xml_text, changes):
+def apply_changes(xml_text, changes, *, equip):
     """Применяет список изменений к копии XML. Возвращает (xml, applied, errors)."""
     result = xml_text
     applied = []
@@ -97,11 +95,11 @@ def apply_changes(xml_text, changes):
         kind = (ch.get("kind") or "").lower()
         try:
             if kind == "item":
-                result = apply_item(result, ch["slot"], ch["item_text"])
+                result = apply_item(result, ch["slot"], ch["item_text"], equip=equip)
                 applied.append({"kind": kind, "slot": ch.get("slot")})
             elif kind == "mod":
                 result = apply_mod(result, ch["slot"], mod_line=ch.get("mod_line"),
-                                   label=ch.get("label"), stat=ch.get("stat"))
+                                   label=ch.get("label"), stat=ch.get("stat"), equip=equip)
                 applied.append({"kind": kind, "slot": ch.get("slot"),
                                 "mod": ch.get("mod_line") or ch.get("label") or ch.get("stat")})
             elif kind == "support":
@@ -164,19 +162,18 @@ def warnings_for(before, after, delta_pct):
     return warnings
 
 
-def simulate(xml_text, changes, calc=None):
-    """Считает «было → стало». calc — функция пересчёта (для тестов подменяется)."""
-    calc_fn = calc or (lambda x: pobmod.calc_xml(x, want_groups=False))
+def simulate(xml_text, changes, *, calc_fn, equip):
+    """Считает «было → стало». calc_fn — функция пересчёта XML, equip — подстановка предмета."""
     before_calc = calc_fn(xml_text)
     before = metrics_of(before_calc)
 
-    modified, applied, errors = apply_changes(xml_text, changes)
+    modified, applied, errors = apply_changes(xml_text, changes, equip=equip)
     if not applied:
         return {
             "ok": True, "applied": [], "errors": errors,
             "before": before, "after": before,
-            "delta": {k: 0.0 for k in METRICS},
-            "delta_pct": {k: 0.0 for k in METRICS},
+            "delta": dict.fromkeys(METRICS, 0.0),
+            "delta_pct": dict.fromkeys(METRICS, 0.0),
             "warnings": [],
         }
 

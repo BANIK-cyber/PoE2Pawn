@@ -11,16 +11,16 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel
 
-from . import itemcompare
-from . import compare as comparemod
-from . import dev as devmod
 from . import doctor as doctormod
 from . import economy as economymod
 from . import overlay as overlaymod
-from . import whatif as whatifmod
 from .calc import advice as advicemod
 from .calc import applied as calc_applied
 from .calc import baserebuild, build as buildmod, combat as combatmod, importcodes, parser
+from .calc import compare as comparemod
+from .calc import dev as devmod
+from .calc import itemcompare
+from .calc import whatif as whatifmod
 from .engine import pob as pobmod
 from .market import trade as trademod
 from .store import applied as appliedmod
@@ -294,7 +294,8 @@ def get_dev():
             return {"ok": False, "error": "билд не загружен"}
         try:
             base = calc or pobmod.get_base(b["path"])
-            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+            rows = devmod.measure(b, base, b["path"], xml_text=xml,
+                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": f"PoB: {e}"}
         return {"ok": True, "rows": rows}
@@ -316,7 +317,8 @@ def get_moves():
 
         result = {"ok": True, "damage": [], "defense": [], "notes": []}
         try:
-            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+            rows = devmod.measure(b, base, b["path"], xml_text=xml,
+                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
             damage = [r for r in rows if r["kind"] in ("support", "gem", "mod") and r["dps"] > 0.5]
             damage.sort(key=lambda r: -r["dps"])
             result["damage"] = [
@@ -375,7 +377,8 @@ def get_steps():
         prev_total = 0.0
         for n in range(1, 4):
             try:
-                rows = devmod.measure_supports(b, cur_calc, cur_xml)
+                rows = devmod.measure_supports(b, cur_calc, cur_xml,
+                                               calc_many=pobmod.calc_many)
             except Exception as e:  # noqa: BLE001
                 applog.log_exc("steps/measure", e)
                 break
@@ -405,7 +408,8 @@ def get_steps():
         # далее — то, что не меняет поддержки: гем, моды, закупки
         extras = []
         try:
-            rows = devmod.measure(b, cur_calc, b["path"], xml_text=cur_xml)
+            rows = devmod.measure(b, cur_calc, b["path"], xml_text=cur_xml,
+                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
             for r in rows:
                 if r["kind"] in ("gem", "mod") and r["dps"] > 0.5:
                     extras.append({"text": _move_text(r), "dps": round(r["dps"], 1)})
@@ -454,7 +458,10 @@ def post_compare_items(req: CompareItemsRequest):
             calc = pobmod.get_base(b["path"])
         except Exception as e:  # noqa: BLE001
             return {"ok": False, "error": f"PoB: {e}"}
-    return itemcompare.compare(req.a, req.b, build=b, base_calc=calc, xml=xml, slot=req.slot)
+    return itemcompare.compare(
+        req.a, req.b, build=b, base_calc=calc, xml=xml, slot=req.slot,
+        calc_fn=lambda xml_text: pobmod.calc_xml(xml_text, want_groups=False),
+        equip=pobmod.equip)
 
 
 @app.post("/api/ref")
@@ -739,7 +746,8 @@ def get_economy():
             return {"ok": False, "error": "билд не загружен"}
         try:
             base = calc or pobmod.get_base(b["path"])
-            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+            rows = devmod.measure(b, base, b["path"], xml_text=xml,
+                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
         except Exception as e:  # noqa: BLE001
             applog.log_exc("economy/dev", e)
             return {"ok": False, "error": f"PoB: {e}"}
@@ -791,7 +799,8 @@ def get_advisor(budget: float | None = None, currency: str = "divine", mode: str
             return {"ok": False, "error": "билд не загружен"}
         try:
             base = calc or pobmod.get_base(b["path"])
-            rows = devmod.measure(b, base, b["path"], xml_text=xml)
+            rows = devmod.measure(b, base, b["path"], xml_text=xml,
+                                  calc_many=pobmod.calc_many, equip=pobmod.equip)
         except Exception as e:  # noqa: BLE001
             applog.log_exc("advisor/dev", e)
             return {"ok": False, "error": f"PoB: {e}"}
@@ -876,7 +885,8 @@ def post_compare(req: CompareRequest):
 
     baseline = comparemod.metrics_of(calc) if (my_xml == xml and calc) else None
     try:
-        result = comparemod.compare_xml(my_xml, ref_xml, calc=calc_fn, my_baseline=baseline)
+        result = comparemod.compare_xml(my_xml, ref_xml, calc_fn=calc_fn,
+                                        equip=pobmod.equip, my_baseline=baseline)
     except Exception as e:  # noqa: BLE001
         applog.log_exc("compare", e)
         return {"ok": False, "error": f"PoB: {e}"}
@@ -899,7 +909,7 @@ def post_whatif(req: WhatIfRequest):
         return pobmod.calc_xml(xml_text, want_groups=False)
 
     try:
-        result = whatifmod.simulate(xml, req.changes, calc=calc_fn)
+        result = whatifmod.simulate(xml, req.changes, calc_fn=calc_fn, equip=pobmod.equip)
     except Exception as e:  # noqa: BLE001
         applog.log_exc("whatif", e)
         return {"ok": False, "error": f"PoB: {e}"}
