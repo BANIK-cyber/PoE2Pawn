@@ -26,7 +26,7 @@ from .market import trade as trademod
 from .store import applied as appliedmod
 from .store import applog, paths
 from .store import config as settingsmod
-from .store import datasets as datasetsmod  # noqa: F401  (понадобится пересборке данных)
+from .store import datasets as datasetsmod
 from .store import history as historymod
 
 app = FastAPI(title="PoE2Pawn core (python)", version="0.1")
@@ -716,12 +716,18 @@ def get_log():
 @app.post("/api/rebuild")
 def post_rebuild():
     try:
-        counts = baserebuild.rebuild_all()
+        pob_dir = pobmod.configured_path()
+        if not pob_dir:
+            return {"ok": False, "error": "Path of Building не найден: проверьте путь в настройках"}
+        bases = baserebuild.parse_bases(pob_dir)
+        gems = pobmod.gems()
+        n_bases = datasetsmod.write_bases(bases)
+        n_gems = datasetsmod.write_gems(gems)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": str(e)}
     parser._db_cache = None
     devmod._gems = None
-    return {"ok": True, **counts}
+    return {"ok": True, "bases": n_bases, "gems": n_gems}
 
 
 @app.get("/api/economy")

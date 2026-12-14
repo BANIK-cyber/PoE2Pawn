@@ -296,42 +296,249 @@ def test_debug_pob_returns_lua_types_when_engine_answers(client, monkeypatch):
     assert "pob_calc" not in inspect.getsource(mainmod)
 
 
+def _plant_rebuild_data_files(writable):
+    """Кладёт данные-сентинелы, чтобы проверить, что ошибка их не тронула."""
+    data = writable / "data"
+    data.mkdir()
+    bases = data / "bases.json"
+    gems = data / "gems.json"
+    bases.write_text('{"sentinel": "bases"}', encoding="utf-8")
+    gems.write_text('{"sentinel": "gems"}', encoding="utf-8")
+    return bases, gems
+
+
 def test_rebuild_returns_counts_and_resets_caches(client, monkeypatch):
     calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {
+        "Iron Ring": {
+            "slot": "Ring",
+            "armour": 10,
+            "evasion": 20,
+            "es": 30,
+            "reqLevel": 12,
+        }
+    }
+    gems = {
+        "Fireball": {
+            "kind": "skill",
+            "gemId": "Metadata/Items/Gems/SkillGemFireball",
+            "skillId": "Fireball",
+            "variant": "",
+            "tags": ["spell", "fire"],
+        }
+    }
 
-    def fake_rebuild_all():
-        calls.append("called")
-        return {"bases": 3, "gems": 5}
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        return 3
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        return 5
 
     def fake_subprocess_run(*_args, **_kwargs):
-        raise AssertionError("настоящий gen-gems.py не должен запускаться")
+        raise AssertionError("subprocess не должен запускаться при пересборке")
 
-    monkeypatch.setattr(mainmod.baserebuild, "rebuild_all", fake_rebuild_all)
+    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
     monkeypatch.setattr(subprocess, "run", fake_subprocess_run)
     mainmod.parser._db_cache = {"stale": True}
     mainmod.devmod._gems = {"stale": True}
+    calls.clear()
 
     r = client.post("/api/rebuild")
+
     assert r.status_code == 200
-    body = r.json()
-    assert body["ok"] is True
-    assert body["bases"] == 3
-    assert body["gems"] == 5
-    assert calls == ["called"]
+    assert r.json() == {"ok": True, "bases": 3, "gems": 5}
+    names = [call[0] for call in calls]
+    assert names.count("configured_path") == 1
+    assert names.count("parse_bases") == 1
+    assert names.count("gems") == 1
+    assert names.count("write_bases") == 1
+    assert names.count("write_gems") == 1
+    assert names.index("configured_path") < names.index("parse_bases")
+    assert names.index("parse_bases") < names.index("write_bases")
+    assert names.index("parse_bases") < names.index("write_gems")
+    assert names.index("gems") < names.index("write_bases")
+    assert names.index("gems") < names.index("write_gems")
+    assert ("parse_bases", pob_dir) in calls
+    assert ("write_bases", bases) in calls
+    assert ("write_gems", gems) in calls
     assert mainmod.parser._db_cache is None
     assert mainmod.devmod._gems is None
 
 
-def test_rebuild_returns_data_error_in_json(client, monkeypatch):
-    def fake_rebuild_all():
-        raise RuntimeError("нет папки баз PoB")
+@pytest.mark.parametrize(
+    "failure",
+    [
+        "configured_path_none",
+        "configured_path_empty",
+        "parse_bases",
+        "gems",
+    ],
+)
+def test_rebuild_returns_data_error_in_json(client, monkeypatch, isolated_writable, failure):
+    calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {"Iron Ring": {"slot": "Ring", "armour": 10, "evasion": 20, "es": 30, "reqLevel": 12}}
+    gems = {"Fireball": {"kind": "skill"}}
+    bases_file, gems_file = _plant_rebuild_data_files(isolated_writable)
+    bases_before = bases_file.read_text(encoding="utf-8")
+    gems_before = gems_file.read_text(encoding="utf-8")
 
-    monkeypatch.setattr(mainmod.baserebuild, "rebuild_all", fake_rebuild_all)
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        if failure == "configured_path_none":
+            return None
+        if failure == "configured_path_empty":
+            return ""
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        if failure == "parse_bases":
+            raise FileNotFoundError(f"нет папки баз PoB: {path}/Data/Bases")
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        if failure == "gems":
+            raise RuntimeError("Lua не отдал справочник камней")
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        return len(rows)
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        return len(rows)
+
+    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
+    parser_sentinel = {"stale": "parser"}
+    dev_sentinel = {"stale": "dev"}
+    mainmod.parser._db_cache = parser_sentinel
+    mainmod.devmod._gems = dev_sentinel
+    calls.clear()
+
     r = client.post("/api/rebuild")
+
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is False
-    assert body["error"] == "нет папки баз PoB"
+    assert isinstance(body["error"], str)
+    assert body["error"]
+    assert set(body) == {"ok", "error"}
+    if failure == "parse_bases":
+        assert body["error"] == f"нет папки баз PoB: {pob_dir}/Data/Bases"
+    elif failure == "gems":
+        assert body["error"] == "Lua не отдал справочник камней"
+    names = [call[0] for call in calls]
+    assert "write_bases" not in names
+    assert "write_gems" not in names
+    if failure in ("configured_path_none", "configured_path_empty"):
+        assert "parse_bases" not in names
+        assert "gems" not in names
+    assert mainmod.parser._db_cache is parser_sentinel
+    assert mainmod.devmod._gems is dev_sentinel
+    assert bases_file.read_text(encoding="utf-8") == bases_before
+    assert gems_file.read_text(encoding="utf-8") == gems_before
+
+
+@pytest.mark.parametrize("failing_write", ["write_bases", "write_gems"])
+def test_rebuild_returns_error_and_keeps_caches_when_write_fails(
+    client, monkeypatch, isolated_writable, failing_write
+):
+    calls = []
+    pob_dir = r"E:\fake\PathOfBuilding-PoE2"
+    bases = {"Iron Ring": {"slot": "Ring", "armour": 10, "evasion": 20, "es": 30, "reqLevel": 12}}
+    gems = {"Fireball": {"kind": "skill"}}
+    bases_file, gems_file = _plant_rebuild_data_files(isolated_writable)
+    bases_before = bases_file.read_text(encoding="utf-8")
+    gems_before = gems_file.read_text(encoding="utf-8")
+
+    def fake_configured_path():
+        calls.append(("configured_path",))
+        return pob_dir
+
+    def fake_parse_bases(path):
+        calls.append(("parse_bases", path))
+        return bases
+
+    def fake_gems():
+        calls.append(("gems",))
+        return gems
+
+    def fake_write_bases(rows):
+        calls.append(("write_bases", rows))
+        if failing_write == "write_bases":
+            raise OSError("не удалось записать bases.json")
+        return 3
+
+    def fake_write_gems(rows):
+        calls.append(("write_gems", rows))
+        if failing_write == "write_gems":
+            raise OSError("не удалось записать gems.json")
+        return 5
+
+    monkeypatch.setattr(mainmod.pobmod, "configured_path", fake_configured_path)
+    monkeypatch.setattr(mainmod.baserebuild, "parse_bases", fake_parse_bases)
+    monkeypatch.setattr(mainmod.pobmod, "gems", fake_gems)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_bases", fake_write_bases)
+    monkeypatch.setattr(mainmod.datasetsmod, "write_gems", fake_write_gems)
+    parser_sentinel = {"stale": "parser"}
+    dev_sentinel = {"stale": "dev"}
+    mainmod.parser._db_cache = parser_sentinel
+    mainmod.devmod._gems = dev_sentinel
+    calls.clear()
+
+    r = client.post("/api/rebuild")
+
+    assert r.status_code == 200
+    body = r.json()
+    assert body == {
+        "ok": False,
+        "error": (
+            "не удалось записать bases.json"
+            if failing_write == "write_bases"
+            else "не удалось записать gems.json"
+        ),
+    }
+    assert failing_write in [call[0] for call in calls]
+    assert mainmod.parser._db_cache is parser_sentinel
+    assert mainmod.devmod._gems is dev_sentinel
+    assert bases_file.read_text(encoding="utf-8") == bases_before
+    assert gems_file.read_text(encoding="utf-8") == gems_before
+
+
+def test_rebuild_handler_does_not_use_legacy_path():
+    source = inspect.getsource(mainmod.post_rebuild)
+    for token in ("subprocess", "POB_DIR", "gen-gems", "rebuild_all"):
+        assert token not in source
+
+
+def test_gen_gems_script_is_removed():
+    assert not (Path(__file__).resolve().parents[1] / "tools" / "gen-gems.py").exists()
 
 
 def test_overlay_settings_get_returns_four_state_fields(client, isolated_writable):
