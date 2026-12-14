@@ -1099,7 +1099,7 @@ def test_route_handlers_are_defined_only_in_web_route_modules():
     api_files = {f"corepy/web/{name}.py" for name in WEB_API_ROUTE_MODULES}
     static_files = {f"corepy/web/{name}.py" for name in WEB_ROUTE_MODULES if name not in WEB_API_ROUTE_MODULES}
     assert set(handlers) == api_files | static_files
-    assert sum(len(handlers[file]) for file in api_files) == 35
+    assert sum(len(handlers[file]) for file in api_files) == 36
     assert sum(len(handlers[file]) for file in static_files) == 5
 
 

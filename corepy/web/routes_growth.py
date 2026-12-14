@@ -26,6 +26,11 @@ def build_router(ctx) -> APIRouter:
         """Этап 3.1: сколько урона даёт апгрейд за свою цену."""
         return ctx.growth.economy()
 
+    @router.get("/api/rates")
+    def get_rates():
+        """Текущий курс Divine из настроек или кэша, без запроса в сеть."""
+        return {"ok": True, **ctx.rates.status()}
+
     @router.get("/api/advisor")
     def get_advisor(budget: float | None = None, currency: str = "divine", mode: str = "value"):
         """Этап 3.3: тройка лучших апгрейдов в рамках бюджета."""

@@ -19,6 +19,7 @@ SERVICE_METHODS = {
     "diagnostics": ("advice", "analyze", "moves"),
     "plans": ("plan", "steps"),
     "growth": ("dev", "tree", "economy", "advisor", "doctor", "prices"),
+    "rates": ("status",),
     "comparison": ("compare", "whatif", "ref"),
 }
 
@@ -148,6 +149,7 @@ ROUTE_CASES = (
     ("GET", "/api/tree", None, "growth.tree", {}),
     ("GET", "/api/steps", None, "plans.steps", {}),
     ("GET", "/api/economy", None, "growth.economy", {}),
+    ("GET", "/api/rates", None, "rates.status", {"cfg": None}),
     (
         "GET",
         "/api/advisor?budget=2.5&currency=chaos&mode=defense",

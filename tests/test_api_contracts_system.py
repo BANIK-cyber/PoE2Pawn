@@ -58,6 +58,7 @@ EXPECTED_ROUTES = {
     ("GET", "/api/tree"),
     ("GET", "/api/steps"),
     ("GET", "/api/economy"),
+    ("GET", "/api/rates"),
     ("GET", "/api/advisor"),
     ("GET", "/api/doctor"),
     ("POST", "/api/prices"),
@@ -156,9 +157,9 @@ def isolated_writable(tmp_path, monkeypatch):
 def test_route_registry_has_exactly_baseline_routes():
     actual = _project_routes()
     assert actual == EXPECTED_ROUTES
-    assert len(actual) == 40
+    assert len(actual) == 41
     route_paths = {path for _method, path in actual}
-    assert "/api/rates" not in route_paths
+    assert "/api/rates" in route_paths
 
 
 def test_status_contract(client):
